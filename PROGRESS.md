@@ -272,7 +272,7 @@ Matter conservation OK in all runs.
 
 Ligase helps (synthase protocells 3× the control) but is itself lost: its benefit goes to the whole group (a public good), so mutants without it free-ride.
 
-### Step 3d — Environmental cycles
+### Step 3d — Environmental cycles ✅ user-tested (night contrast raised, flicker fixed)
 - Global factors once per tick: day/night (light, UV), vent pulses, temperature (breakage/decay × heat, copying × (2 − heat)), wet/dry (polymerization, growth, vesicle formation); each 1 + amp·sin, mean ≈ 1
 - Panel header DAY/NIGHT line, WORLD › Cycles section (sliders, chart), field views darken at night
 - Determinism 1 vs 20 threads bit-identical; conservation OK
