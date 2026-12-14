@@ -10,6 +10,10 @@ void SimSettingsDefault(SimSettings *s) {
     s->turbo         = false;
     s->renderWorld   = true;
     s->showCurrents  = false;
+    s->showGlyphs    = true;
     s->viewMode      = VIEW_COMPOSITE;
-    s->uiTab         = 1;
+    s->uiTab         = TAB_CHAINS;
+    s->tool          = TOOL_INSPECT;
+    for (int i = 0; i < UI_MAX_SECTIONS; i++) s->collapsed[i] = false;
+    for (int i = 0; i < TAB_COUNT; i++) s->scroll[i] = 0.0f;
 }

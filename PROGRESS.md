@@ -200,11 +200,28 @@ Matter conservation OK in all runs.
 **Findings**
 - Tag recognition is what makes replicators ignite (B vs A: ~30× more). Ignition is followed by a **parasite bust** (copies of non-replicase templates dominate 20:1), the classic open-soup result that compartments (step 3) should fix
 - D sustains 100–220 exact replicases with continuous copying instead of a boom-and-crash
-- **Open:** chain count still grows roughly linearly (no equilibrium yet): elongation pulls monomer into chains faster than fragments dissolve. Candidate fix: end fraying (letters lost from chain ends per second), so chains persist only in monomer-rich zones
-## Step 2b — GUI (extend raygui, pure C) 🔲
-- Tabs, scrollable/collapsible parameter groups, inspector for selected chain/vesicle, ability/population charts, parameter presets (save/load), seed tool
-- Zoom-in detail: individual chain glyphs (size = length, colour = ability) drawn only for visible cells above a zoom threshold
-- Click a cell → floating info window (fields, light/vent/current, list of chains with highlighted motifs); click a chain → select and follow it
+- ~~Open: chain count grows without equilibrium~~ → fixed by end fraying (2a.2)
+
+### Step 2a.2 — End fraying ⏳ awaiting user test
+- Each chain end loses a letter at `fray`/s back to N (stabilizer protects); constant loss vs growth ∝ M, so chains persist only in monomer-rich zones
+| fray | Background junk | 20 min chains | 40 min chains | Exact replicases (40 min) |
+|---|---|---|---|---|
+| 0.002 | grows | 491k | — | 185 |
+| 0.004 | ~90k plateau, then growth by copying | 272k | 418k (still rising) | 231–488 |
+| **0.008 (default)** | ~34k plateau | 99k | **~165k, flat since 1400 s** | cycling 200–730 |
+- With 0.008 the system reaches a **steady state**: replicators repeatedly boom and get crashed by parasites, copying never stops (~45 rep / ~700 other copies/s). Matter conservation OK
+## Step 2b — GUI (extend raygui, pure C) ⏳ awaiting user test
+- **Parameter registry** (`params.c`): one table (name, label, group, range, log/int) drives the UI sliders, `--set`, and presets. New parameter = struct field + one row
+- **Panel**: fixed header (stats, perf, controls), scrollable tab content (mouse wheel, scrollbar), collapsible sections; tabs WORLD / CHAINS / TOOLS
+- **Charts**: chains, average length, motif counts per ability, exact replicases, copies rep vs other (plus the world charts)
+- **Zoom-in glyphs** (zoom ≥ 5×): each chain drawn as a hexagon, size = length, colour = ability (dim = one mismatch), white ring = exact motif; field darkened, cell grid at ≥ 8×; only visible cells, max 80k glyphs/frame
+- **Inspector** (left click, tool INSPECT / key I): floating draggable window with the cell's N/M/L, light, vent, current, scrollable chain list with motif letters coloured; click a glyph or a row to select a chain; it is followed while the sim runs (by identical sequence nearby) and marked in the world; "LOST" when it breaks, frays, grows or mutates. ESC closes
+- **Seed tool** (TOOLS tab / key S): type a sequence (default `ACDBBACBDADB` = replicase + stabilizer), set copies, click in the world; letters are paid from the cell's M then N, so matter stays conserved
+- **Presets**: save/load `presets/<name>.txt` (name=value lines), list of saved presets, Defaults button; `--preset FILE` on the command line
+- Text fields block keyboard shortcuts while editing
+
+**Verification:** builds without warnings in project sources; `--preset` round trip and error path checked; window starts. Interaction to be tested by the user.
+
 ## Step 3 — Vesicles 🔲
 ## Step 4 — Energy capture 🔲
 ## Step 5 — Multicellularity 🔲

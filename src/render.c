@@ -131,9 +131,74 @@ static void DrawCurrents(const Env *e, float strength) {
     }
 }
 
+Color GlyphColor(uint8_t abil, int len, bool *exact) {
+    static const Color abCol[ABIL_COUNT] = {
+        { 255, 70, 70, 255 }, { 245, 215, 60, 255 }, { 90, 140, 255, 255 }
+    };
+    for (int ab = 0; ab < ABIL_COUNT; ab++) {   /* priority: registry order */
+        uint32_t q = ABIL_Q(abil, ab);
+        if (!q) continue;
+        if (exact) *exact = q == 2;
+        Color c = abCol[ab];
+        if (q == 1) { c.r = (unsigned char)(c.r * 6 / 10); c.g = (unsigned char)(c.g * 6 / 10); c.b = (unsigned char)(c.b * 6 / 10); }
+        return c;
+    }
+    if (exact) *exact = false;
+    unsigned char g = (unsigned char)(120 + (len > 16 ? 16 : len) * 6);
+    return (Color){ g, g, g, 255 };
+}
+
+/* Individual chains in the visible cells. Iterates cells column by column
+   (with wrap copies left/right of the world), using the cell-sorted chain
+   ranges, so cost is proportional to what is on screen. */
+static void DrawChainGlyphs(const Simulation *s, Camera2D cam, int vpW, int vpH) {
+    Vector2 w0 = GetScreenToWorld2D((Vector2){ 0, 0 }, cam);
+    Vector2 w1 = GetScreenToWorld2D((Vector2){ (float)vpW, (float)vpH }, cam);
+    int cx0 = (int)floorf(w0.x / CELL_PX) - 1, cx1 = (int)floorf(w1.x / CELL_PX) + 1;
+    int cy0 = (int)floorf(w0.y / CELL_PX) - 1, cy1 = (int)floorf(w1.y / CELL_PX) + 1;
+    if (cy0 < 0) cy0 = 0;
+    if (cy1 > FIELD_H - 1) cy1 = FIELD_H - 1;
+    if (cx1 - cx0 > 3 * FIELD_W) return;
+
+    /* Darken the field so glyphs read clearly */
+    DrawRectangleRec((Rectangle){ w0.x, w0.y, w1.x - w0.x, w1.y - w0.y }, (Color){ 0, 0, 0, 140 });
+
+    /* Cell grid when cells are large */
+    if (cam.zoom * CELL_PX >= 24.0f) {
+        Color gc = { 120, 140, 170, 40 };
+        float thick = 1.0f / cam.zoom;
+        for (int cx = cx0; cx <= cx1 + 1; cx++)
+            DrawLineEx((Vector2){ (float)(cx * CELL_PX), (float)(cy0 * CELL_PX) },
+                       (Vector2){ (float)(cx * CELL_PX), (float)((cy1 + 1) * CELL_PX) }, thick, gc);
+        for (int cy = cy0; cy <= cy1 + 1; cy++)
+            DrawLineEx((Vector2){ (float)(cx0 * CELL_PX), (float)(cy * CELL_PX) },
+                       (Vector2){ (float)((cx1 + 1) * CELL_PX), (float)(cy * CELL_PX) }, thick, gc);
+    }
+
+    const ChainSys *cs = &s->chains;
+    const float ringW = 1.5f / cam.zoom;
+    int drawn = 0;
+    for (int cx = cx0; cx <= cx1; cx++) {
+        int wx = ((cx % FIELD_W) + FIELD_W) % FIELD_W;
+        float shift = (float)(cx - wx) * CELL_PX;   /* wrap copy offset */
+        for (int cy = cy0; cy <= cy1; cy++) {
+            int c = cy * FIELD_W + wx;
+            for (int k = cs->cellStart[c]; k < cs->cellStart[c + 1]; k++) {
+                if (drawn++ >= GLYPH_MAX_COUNT) return;
+                int len = cs->a.len[k];
+                bool exact;
+                Color col = GlyphColor(cs->a.abil[k], len, &exact);
+                Vector2 p = { cs->a.x[k] * CELL_PX + shift, cs->a.y[k] * CELL_PX };
+                float r = GlyphRadius(len);
+                DrawPoly(p, 6, r, 0.0f, col);
+                if (exact) DrawPolyLinesEx(p, 6, r + 2.0f * ringW, 0.0f, ringW, WHITE);
+            }
+        }
+    }
+}
+
 void RenderWorld(Renderer *r, const Simulation *s, const SimSettings *st, Camera2D cam,
                  int vpW, int vpH) {
-    (void)vpW; (void)vpH; (void)cam;
     FillPixels(r, s, st->viewMode);
     UpdateTexture(r->tex, r->pixels);
 
@@ -153,5 +218,6 @@ void RenderWorld(Renderer *r, const Simulation *s, const SimSettings *st, Camera
                      (Color){ 255, 110, 40, 255 });
     }
 
+    if (cam.zoom >= GLYPH_MIN_ZOOM && st->showGlyphs) DrawChainGlyphs(s, cam, vpW, vpH);
     if (st->showCurrents) DrawCurrents(&s->env, s->env.p.currentStrength);
 }

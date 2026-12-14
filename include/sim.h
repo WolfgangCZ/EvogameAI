@@ -1,8 +1,6 @@
 #pragma once
 
-#include <stdbool.h>
 #include <stdint.h>
-#include <stdio.h>
 #include "env.h"
 #include "chain.h"
 #include "history.h"
@@ -31,6 +29,10 @@ typedef enum {
     HS_REPLICASES,         /* chains with a replicase motif (exact + partial) */
     HS_COPY_REP,           /* copies/s of replicase-carrying templates */
     HS_COPY_OTHER,         /* copies/s of other templates (parasitic) */
+    HS_SYNTHASES,          /* chains with a synthase motif (exact + partial) */
+    HS_STABILIZERS,        /* chains with a stabilizer motif (exact + partial) */
+    HS_REP_EXACT,          /* chains with an exact replicase motif */
+    HS_AVG_LEN,            /* average chain length */
     HS_COUNT
 } HistorySeries;
 
@@ -61,9 +63,3 @@ void SimResetProfile(Simulation *s);
 /* Short phase name */
 const char *SimPhaseName(SimPhase p);
 
-/* Set a named float parameter from "name=value" (e.g. "copy=8").
-   Returns false for an unknown name or a malformed value. */
-bool SimSetParam(Simulation *s, const char *assignment);
-
-/* Print all named parameters as "name=value" pairs on one line. */
-void SimPrintParams(const Simulation *s, FILE *out);

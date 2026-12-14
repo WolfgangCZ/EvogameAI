@@ -13,6 +13,18 @@ typedef enum {
     VIEW_COUNT
 } ViewMode;
 
+/* What a left click in the world does */
+typedef enum {
+    TOOL_INSPECT = 0,     /* select a cell / chain and show the inspector */
+    TOOL_SEED,            /* inject copies of the seed sequence */
+    TOOL_COUNT
+} Tool;
+
+/* UI panel tabs */
+typedef enum { TAB_WORLD = 0, TAB_CHAINS, TAB_TOOLS, TAB_COUNT } UiTab;
+
+#define UI_MAX_SECTIONS 16   /* collapsible panel sections */
+
 /* Runtime UI/loop settings (simulation parameters live in EnvParams) */
 typedef struct {
     bool paused;
@@ -20,8 +32,12 @@ typedef struct {
     bool turbo;           /* run as many ticks as fit in the frame budget */
     bool renderWorld;     /* draw the world (off = max sim throughput) */
     bool showCurrents;    /* draw current arrows */
+    bool showGlyphs;      /* draw individual chains when zoomed in */
     int  viewMode;        /* ViewMode */
-    int  uiTab;           /* UI panel tab: 0 = environment, 1 = chains */
+    int  uiTab;           /* UiTab */
+    int  tool;            /* Tool */
+    bool collapsed[UI_MAX_SECTIONS];   /* per panel section */
+    float scroll[TAB_COUNT];           /* panel scroll offset per tab, px */
 } SimSettings;
 
 #define SETTINGS_MAX_STEPS 100

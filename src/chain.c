@@ -75,6 +75,41 @@ uint8_t ChainAbilities(uint64_t seq, int len) {
     return bits;
 }
 
+uint32_t ChainMotifPositions(uint64_t seq, int len, AbilityId ab, int *quality) {
+    int bestMism = 99, bestPos = -1, bestK = 0;
+    for (int m = 0; m < MOTIF_COUNT; m++) {
+        if (s_motifs[m].ability != ab) continue;
+        int k = s_motifLen[m];
+        uint64_t mask = LenMask(k), pat = s_motifBits[m];
+        for (int pos = 0; pos + k <= len; pos++) {
+            uint64_t t = ((seq >> (2 * pos)) & mask) ^ pat;
+            int mism = Popcount64((t | (t >> 1)) & 0x5555555555555555ull & mask);
+            if (mism < bestMism) { bestMism = mism; bestPos = pos; bestK = k; }
+        }
+    }
+    int q = bestMism == 0 ? 2 : (bestMism == 1 ? 1 : 0);
+    if (quality) *quality = q;
+    if (q == 0) return 0;
+    uint32_t bits = bestK >= 32 ? 0xFFFFFFFFu : ((1u << bestK) - 1u);
+    return bits << bestPos;
+}
+
+int ChainParseSeq(const char *text, uint64_t *seq) {
+    uint64_t v = 0;
+    int len = 0;
+    for (const char *p = text; *p; p++) {
+        char c = *p;
+        if (c == ' ') continue;
+        if (c >= 'a' && c <= 'd') c = (char)(c - 'a' + 'A');
+        if (c < 'A' || c > 'D' || len >= CHAIN_MAX_LEN) return 0;
+        v |= (uint64_t)(c - 'A') << (2 * len);
+        len++;
+    }
+    if (len < CHAIN_MIN_LEN) return 0;
+    *seq = v;
+    return len;
+}
+
 int MotifCount(void) { return MOTIF_COUNT; }
 const Motif *MotifGet(int i) { return (i >= 0 && i < MOTIF_COUNT) ? &s_motifs[i] : NULL; }
 
@@ -95,7 +130,7 @@ void ChainParamsDefault(ChainParams *p) {
     p->elongRate  = 1.5e-4f;
     p->breakRate  = 0.002f;
     p->lightBreak = 1.0f;
-    p->fray       = 0.004f;
+    p->fray       = 0.008f;
     p->copyRate   = 5.0f;
     p->selfCopy   = 0.1f;
     p->mutation   = 0.01f;
@@ -164,6 +199,54 @@ void ChainSysDestroy(ChainSys *cs) {
     free(cs->childSeq); free(cs->childLen); free(cs->dimer); free(cs->rowStats); free(cs->rowOut);
     free(cs->sortHist); free(cs->sortBlock); free(cs->sortRun);
     memset(cs, 0, sizeof(*cs));
+}
+
+/* ── Seed tool ───────────────────────────────────────────────── */
+
+int ChainInject(ChainSys *cs, Env *e, int cell, uint64_t seq, int len, int count, uint32_t seed) {
+    assert(cell >= 0 && cell < FIELD_CELLS);
+    int32_t *M = e->field[FIELD_M], *N = e->field[FIELD_N];
+    int room = cs->capacity - cs->count;
+    if (count > room) count = room;
+    int affordable = (M[cell] + N[cell]) / len;
+    if (count > affordable) count = affordable;
+    if (count <= 0) return 0;
+
+    /* Pay letters: monomer first, then nutrient */
+    int need = count * len;
+    int fromM = need < M[cell] ? need : M[cell];
+    M[cell] -= fromM;
+    N[cell] -= need - fromM;
+    e->total[FIELD_M] -= fromM;
+    e->total[FIELD_N] -= need - fromM;
+
+    /* Open a gap at the end of this cell's range; later cells shift by `count` */
+    int at = cs->cellStart[cell + 1], tail = cs->count - at;
+    ChainArrays *a = &cs->a;
+    memmove(a->x + at + count,    a->x + at,    sizeof(float) * (size_t)tail);
+    memmove(a->y + at + count,    a->y + at,    sizeof(float) * (size_t)tail);
+    memmove(a->seq + at + count,  a->seq + at,  sizeof(uint64_t) * (size_t)tail);
+    memmove(a->len + at + count,  a->len + at,  (size_t)tail);
+    memmove(a->abil + at + count, a->abil + at, (size_t)tail);
+    for (int c = cell + 1; c <= FIELD_CELLS; c++) cs->cellStart[c] += count;
+
+    uint8_t abil = ChainAbilities(seq, len);
+    float cx = (float)(cell % FIELD_W), cy = (float)(cell / FIELD_W);
+    for (int i = 0; i < count; i++) {
+        uint32_t h = Hash32((uint32_t)i, seed, 23u);
+        a->x[at + i]    = cx + (float)(h & 0xFFFFu) / 65536.0f;
+        a->y[at + i]    = cy + (float)(h >> 16) / 65536.0f;
+        a->seq[at + i]  = seq;
+        a->len[at + i]  = (uint8_t)len;
+        a->abil[at + i] = abil;
+    }
+    cs->count   += count;
+    cs->letters += need;
+    for (int ab = 0; ab < ABIL_COUNT; ab++) {
+        uint32_t q = ABIL_Q(abil, ab);
+        if (q) cs->withAbility[ab][q - 1] += count;
+    }
+    return count;
 }
 
 /* ── Movement ────────────────────────────────────────────────── */

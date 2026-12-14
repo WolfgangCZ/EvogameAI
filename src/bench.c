@@ -1,5 +1,6 @@
 #include "bench.h"
 #include "sim.h"
+#include "params.h"
 #include "timer.h"
 
 #include <assert.h>
@@ -43,15 +44,20 @@ int BenchRun(const BenchArgs *a) {
 
     Simulation *s = SimCreate(a->seed, a->chainCap);
     if (!s) { fprintf(stderr, "bench: out of memory\n"); return 1; }
+    if (a->preset && ParamLoadPreset(s, a->preset) < 0) {
+        fprintf(stderr, "bench: cannot read preset '%s'\n", a->preset);
+        SimDestroy(s);
+        return 2;
+    }
     for (int i = 0; i < a->setCount; i++) {
-        if (!SimSetParam(s, a->sets[i])) {
+        if (!ParamSet(s, a->sets[i])) {
             fprintf(stderr, "bench: bad --set '%s'\n", a->sets[i]);
             SimDestroy(s);
             return 2;
         }
     }
     printf("params: ");
-    SimPrintParams(s, stdout);
+    ParamPrint(s, stdout);
 
     for (int t = 0; t < a->warmup; t++) {
         SimStep(s);

@@ -135,5 +135,19 @@ int          MotifCount(void);
 const Motif *MotifGet(int i);
 const char  *AbilityName(AbilityId a);
 
+/* Letter positions (bit i = letter i) of the best match of ability `ab`'s
+   motif in `seq`; *quality gets 0 (none), 1 (one mismatch) or 2 (exact). */
+uint32_t ChainMotifPositions(uint64_t seq, int len, AbilityId ab, int *quality);
+
+/* Parse letters A-D (case-insensitive) into a sequence. Returns the length,
+   or 0 if invalid or not within CHAIN_MIN_LEN..CHAIN_MAX_LEN. */
+int ChainParseSeq(const char *text, uint64_t *seq);
+
+/* Seed tool: insert up to `count` copies of `seq` into cell `cell`, paying
+   their letters from that cell's M, then N (matter stays conserved). Keeps
+   the cell order, so the copies are visible immediately. Not per-tick:
+   moves the tail of the chain arrays. Returns the number inserted. */
+int ChainInject(ChainSys *cs, Env *e, int cell, uint64_t seq, int len, int count, uint32_t seed);
+
 /* Write a sequence as letters into buf (size >= CHAIN_MAX_LEN + 1). */
 void ChainSeqToString(uint64_t seq, int len, char *buf);

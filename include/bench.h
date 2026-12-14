@@ -10,7 +10,8 @@ typedef struct {
     int      chainCap;  /* chain capacity */
     uint64_t seed;
     int      report;    /* print a progress line every N ticks (0 = off) */
-    const char **sets;  /* "name=value" parameter overrides (SimSetParam) */
+    const char *preset; /* preset file applied before `sets` (NULL = none) */
+    const char **sets;  /* "name=value" parameter overrides (ParamSet) */
     int      setCount;
 } BenchArgs;
 

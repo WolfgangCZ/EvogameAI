@@ -2,10 +2,7 @@
 #include "timer.h"
 
 #include <assert.h>
-#include <stddef.h>
-#include <stdio.h>
 #include <stdlib.h>
-#include <string.h>
 
 Simulation *SimCreate(uint64_t seed, int chainCapacity) {
     Simulation *s = calloc(1, sizeof(Simulation));
@@ -66,6 +63,10 @@ void SimStep(Simulation *s) {
         v[HS_REPLICASES] = (float)(cs->withAbility[ABIL_REPLICASE][0] + cs->withAbility[ABIL_REPLICASE][1]);
         v[HS_COPY_REP]   = (float)cs->ev.copiesReplicase / FIXED_DT;
         v[HS_COPY_OTHER] = (float)cs->ev.copiesOther / FIXED_DT;
+        v[HS_SYNTHASES]  = (float)(cs->withAbility[ABIL_SYNTHASE][0] + cs->withAbility[ABIL_SYNTHASE][1]);
+        v[HS_STABILIZERS]= (float)(cs->withAbility[ABIL_STABILIZER][0] + cs->withAbility[ABIL_STABILIZER][1]);
+        v[HS_REP_EXACT]  = (float)cs->withAbility[ABIL_REPLICASE][1];
+        v[HS_AVG_LEN]    = cs->count ? (float)cs->letters / (float)cs->count : 0.0f;
         HistoryRecord(&s->history, v, HS_COUNT);
     }
 
@@ -85,56 +86,3 @@ const char *SimPhaseName(SimPhase p) {
     return (p >= 0 && p < PHASE_COUNT) ? names[p] : "?";
 }
 
-/* ── Named parameters ────────────────────────────────────────── */
-/* One table for every float parameter that experiments may override.
-   offsetof() with a nested member keeps it free of per-field setter code. */
-typedef struct { const char *name; size_t offset; } ParamDef;
-
-#define SP(name, member) { name, offsetof(Simulation, member) }
-static const ParamDef s_params[] = {
-    SP("light",      env.p.lightIntensity),
-    SP("vents",      env.p.ventIntensity),
-    SP("current",    env.p.currentStrength),
-    SP("diffN",      env.p.diffusion[FIELD_N]),
-    SP("diffM",      env.p.diffusion[FIELD_M]),
-    SP("diffL",      env.p.diffusion[FIELD_L]),
-    SP("form",       chains.p.polyRate),
-    SP("grow",       chains.p.elongRate),
-    SP("break",      chains.p.breakRate),
-    SP("uvBreak",    chains.p.lightBreak),
-    SP("fray",       chains.p.fray),
-    SP("copy",       chains.p.copyRate),
-    SP("selfCopy",   chains.p.selfCopy),
-    SP("mutation",   chains.p.mutation),
-    SP("synth",      chains.p.synthRate),
-    SP("stabilizer", chains.p.stabilizer),
-    SP("tagLen",     chains.p.tagLen),
-    SP("tagMiss",    chains.p.tagMiss),
-    SP("jiggle",     chains.p.jiggle),
-    SP("sink",       chains.p.sink),
-};
-#undef SP
-#define PARAM_COUNT ((int)(sizeof(s_params) / sizeof(s_params[0])))
-
-bool SimSetParam(Simulation *s, const char *assignment) {
-    const char *eq = strchr(assignment, '=');
-    if (!eq) return false;
-    size_t n = (size_t)(eq - assignment);
-    for (int i = 0; i < PARAM_COUNT; i++) {
-        if (strlen(s_params[i].name) == n && strncmp(s_params[i].name, assignment, n) == 0) {
-            char *end;
-            float v = strtof(eq + 1, &end);
-            if (end == eq + 1 || *end != '\0') return false;
-            *(float *)((char *)s + s_params[i].offset) = v;
-            return true;
-        }
-    }
-    return false;
-}
-
-void SimPrintParams(const Simulation *s, FILE *out) {
-    for (int i = 0; i < PARAM_COUNT; i++)
-        fprintf(out, "%s%s=%g", i ? " " : "", s_params[i].name,
-                *(const float *)((const char *)s + s_params[i].offset));
-    fprintf(out, "\n");
-}

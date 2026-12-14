@@ -5,6 +5,7 @@
 #include "raylib.h"
 #include "config.h"
 #include "sim.h"
+#include "params.h"
 #include "settings.h"
 #include "render.h"
 #include "ui.h"
@@ -27,6 +28,7 @@ static void PrintUsage(void) {
            "  --warmup N    benchmark warmup ticks (default 600)\n"
            "  --chains N    chain capacity (default %d)\n"
            "  --report N    bench: print a progress line every N ticks\n"
+           "  --preset FILE load a parameter preset (see presets/)\n"
            "  --set k=v     override a parameter, repeatable (e.g. --set copy=8)\n", DEFAULT_CHAIN_CAP);
 }
 
@@ -41,7 +43,7 @@ static int ArgInt(int argc, char **argv, int *i, const char *name, long long *ou
 int main(int argc, char **argv) {
 #define MAX_SETS 32
     const char *sets[MAX_SETS];
-    BenchArgs bench = { 1000, 600, 0, DEFAULT_CHAIN_CAP, 42, 0, sets, 0 };
+    BenchArgs bench = { 1000, 600, 0, DEFAULT_CHAIN_CAP, 42, 0, NULL, sets, 0 };
     bool runBench = false;
     long long v;
 
@@ -53,6 +55,8 @@ int main(int argc, char **argv) {
         else if (ArgInt(argc, argv, &i, "--warmup", &v))   bench.warmup = (int)v;
         else if (ArgInt(argc, argv, &i, "--chains", &v))   bench.chainCap = (int)v;
         else if (ArgInt(argc, argv, &i, "--report", &v))   bench.report = (int)v;
+        else if (strcmp(argv[i], "--preset") == 0 && i + 1 < argc)
+            bench.preset = argv[++i];
         else if (strcmp(argv[i], "--set") == 0 && i + 1 < argc && bench.setCount < MAX_SETS)
             sets[bench.setCount++] = argv[++i];
         else { PrintUsage(); return strcmp(argv[i], "--help") == 0 ? 0 : 2; }
@@ -66,8 +70,13 @@ int main(int argc, char **argv) {
     if (bench.chainCap < 1) { PrintUsage(); return 2; }
     Simulation *sim = SimCreate(bench.seed, bench.chainCap);
     if (!sim) { fprintf(stderr, "Out of memory\n"); return 1; }
+    if (bench.preset && ParamLoadPreset(sim, bench.preset) < 0) {
+        fprintf(stderr, "cannot read preset '%s'\n", bench.preset);
+        SimDestroy(sim);
+        return 2;
+    }
     for (int i = 0; i < bench.setCount; i++) {
-        if (!SimSetParam(sim, sets[i])) {
+        if (!ParamSet(sim, sets[i])) {
             fprintf(stderr, "bad --set '%s'\n", sets[i]);
             SimDestroy(sim);
             return 2;
@@ -89,6 +98,8 @@ int main(int argc, char **argv) {
 
     SimSettings settings;
     SimSettingsDefault(&settings);
+    UiState ui;
+    UIStateInit(&ui);
 
     /* Camera fits the world into the viewport */
     Camera2D camera = { 0 };
@@ -114,15 +125,22 @@ int main(int argc, char **argv) {
         }
 
         /* ── Input ────────────────────────────────────────────── */
-        if (IsKeyPressed(KEY_SPACE)) settings.paused = !settings.paused;
-        if (IsKeyPressed(KEY_T))     settings.turbo = !settings.turbo;
-        if (IsKeyPressed(KEY_R))     settings.renderWorld = !settings.renderWorld;
-        if (IsKeyPressed(KEY_C))     settings.showCurrents = !settings.showCurrents;
-        for (int k = 0; k < VIEW_COUNT; k++)
-            if (IsKeyPressed(KEY_ONE + k)) settings.viewMode = k;
+        if (!UIWantsKeyboard(&ui)) {   /* typing in a text field must not trigger shortcuts */
+            if (IsKeyPressed(KEY_SPACE)) settings.paused = !settings.paused;
+            if (IsKeyPressed(KEY_T))     settings.turbo = !settings.turbo;
+            if (IsKeyPressed(KEY_R))     settings.renderWorld = !settings.renderWorld;
+            if (IsKeyPressed(KEY_C))     settings.showCurrents = !settings.showCurrents;
+            if (IsKeyPressed(KEY_I))     settings.tool = TOOL_INSPECT;
+            if (IsKeyPressed(KEY_S))     settings.tool = TOOL_SEED;
+            if (IsKeyPressed(KEY_ESCAPE)) ui.inspector.open = false;
+            for (int k = 0; k < VIEW_COUNT; k++)
+                if (IsKeyPressed(KEY_ONE + k)) settings.viewMode = k;
+        }
 
         Vector2 mouse = GetMousePosition();
-        if (mouse.x < vpW) {
+        if (mouse.x < vpW && !UIMouseCaptured(&ui, mouse)) {
+            if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT))
+                UIWorldClick(&ui, sim, &settings, GetScreenToWorld2D(mouse, camera), camera.zoom);
             float wheel = GetMouseWheelMove();
             if (wheel != 0.0f) {
                 Vector2 mw = GetScreenToWorld2D(mouse, camera);
@@ -153,6 +171,8 @@ int main(int argc, char **argv) {
             }
         }
 
+        InspectorFollow(&ui.inspector, sim);
+
         /* ── Perf stats ───────────────────────────────────────── */
         double now = TimerNow();
         if (now - perfStart >= PERF_WINDOW_SEC) {
@@ -177,17 +197,20 @@ int main(int argc, char **argv) {
                     double r0 = TimerNow();
                     BeginMode2D(camera);
                         RenderWorld(&renderer, sim, &settings, camera, vpW, vpH);
+                        InspectorDrawWorld(&ui.inspector, camera);
                     EndMode2D();
                     renderAccum += TimerNow() - r0;
                     renderFrames++;
                 } else {
                     DrawText("Rendering off  [R]", vpW / 2 - 90, vpH / 2 - 10, 20, GRAY);
                 }
-                DrawText("1-6 view  C currents  T turbo  R render  wheel zoom  right-drag pan",
+                DrawText(TextFormat("1-6 view  C currents  T turbo  R render  wheel zoom  right-drag pan  "
+                                    "left click: %s [I/S]  zoom %.1fx",
+                                    settings.tool == TOOL_SEED ? "SEED" : "inspect", camera.zoom),
                          8, vpH - 18, 10, (Color){ 150, 160, 170, 200 });
             EndScissorMode();
 
-            UIDraw(sim, &settings, &perf);
+            UIDraw(sim, &settings, &ui, &perf);
 
             if (settings.paused)
                 DrawText("PAUSED  [SPACE]", vpW / 2 - 70, 12, 20, (Color){ 255, 220, 80, 200 });

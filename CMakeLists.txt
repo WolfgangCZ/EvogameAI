@@ -36,6 +36,8 @@ set(SOURCES
     src/chain.c
     src/env.c
     src/history.c
+    src/inspector.c
+    src/params.c
     src/render.c
     src/settings.c
     src/sim.c
@@ -60,6 +62,8 @@ target_compile_options(${PROJECT_NAME} PRIVATE
     $<$<C_COMPILER_ID:GNU,Clang>:-Wall -Wextra>
     $<$<C_COMPILER_ID:MSVC>:/W4>
 )
+# Standard fopen/sprintf instead of MSVC's non-portable *_s variants (C4996)
+target_compile_definitions(${PROJECT_NAME} PRIVATE $<$<C_COMPILER_ID:MSVC>:_CRT_SECURE_NO_WARNINGS>)
 
 # ── Release optimization ─────────────────────────────────────────
 # -O3 / /O2: full optimization. Fast-math lets the compiler reorder float ops

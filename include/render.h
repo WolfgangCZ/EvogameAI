@@ -22,6 +22,20 @@ void RendererFree(Renderer *r);
 #define WORLD_PX_W ((float)(FIELD_W * CELL_PX))
 #define WORLD_PX_H ((float)(FIELD_H * CELL_PX))
 
+/* Zoom at which individual chains are drawn as glyphs (a cell is then
+   GLYPH_MIN_ZOOM * CELL_PX screen pixels wide). */
+#define GLYPH_MIN_ZOOM   5.0f
+#define GLYPH_MAX_COUNT  80000   /* per frame; beyond this glyphs are skipped */
+
+/* Glyph radius in world units for a chain of `len` letters (area ~ length). */
+static inline float GlyphRadius(int len) {
+    return (float)CELL_PX * (0.05f + 0.022f * (float)len);
+}
+
+/* Glyph colour: replicase red, synthase yellow, stabilizer blue, plain grey;
+   one-mismatch motifs are dimmer. *exact is set if the shown motif is exact. */
+Color GlyphColor(uint8_t abil, int len, bool *exact);
+
 /* Draw the world inside BeginMode2D(cam): field texture (repeated left/right
    to show the horizontal wrap) and optional current arrows. */
 void RenderWorld(Renderer *r, const Simulation *s, const SimSettings *st, Camera2D cam,
