@@ -44,7 +44,8 @@ This is also a learning project for the user.
 1. When you run commands or make non-trivial changes, explain what you did and why, in more detail than a plain status update: what the command does, what its flags mean, and what the output tells us.
 2. Explain the reasoning behind design and optimization decisions (e.g. why SoA beats AoS here, why a counting-sort grid, what LTO does), briefly but concretely.
 3. Maintain `GLOSSARY.md`: whenever the user asks what a term means (or you introduce a term they likely don't know), add an entry with a plain-language explanation tied to this codebase. Keep entries alphabetical.
-4. Prefer letting the user run non-trivial commands (builds, benchmarks, profiling, git operations beyond status/diff) themselves: give the exact command, explain it, and say what output to expect. Run trivial or read-only commands yourself.
+4. Prefer letting the user run non-trivial commands (benchmarks, profiling, experiments) themselves: give the exact command, explain it, and say what output to expect. Run trivial or read-only commands, and builds needed to verify your own code, yourself.
+5. Git: the user is familiar with it. Run git commands (commit, branch, etc.) yourself as needed; no need to explain them.
 
 ## Communication
 - You (assistant) must produce short, precise progress updates in markdown.

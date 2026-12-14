@@ -4,6 +4,9 @@ Terms that came up while developing this project, with explanations in the conte
 
 ---
 
+### Advection
+Transport of a substance by a moving fluid (being carried by a current), as opposed to diffusion (spreading out by random motion). A drop of ink in a river is advected downstream while it diffuses into a wider cloud.
+
 ### Amdahl's law
 The speedup from parallelizing is limited by the part that stays serial. If a tick takes 25.7 ms and 22.2 ms of it is parallelized perfectly, the remaining 3.5 ms still runs on one core, so the tick can never drop below 3.5 ms (max ~7× speedup) no matter how many cores you add. In our 50k benchmark, sensing dropped from 22.2 to 1.7 ms on 20 threads, and the serial phases (grid, physics, eat ≈ 3.4 ms) now dominate.
 
@@ -29,6 +32,12 @@ The hypothesis that early life used RNA both as information (like DNA) and as ma
 ### SIMD
 "Single Instruction, Multiple Data": CPU instructions (SSE/AVX) that process 4–8 floats at once. Compilers can auto-vectorize simple loops over contiguous arrays, which is another reason to prefer SoA.
 
+### Stochastic rounding
+Rounding a fractional amount up or down at random, with the probability of rounding up equal to the fraction (2.3 → 3 with 30% chance, else 2). On average it's exact, and it keeps tiny rates from being rounded to 0 forever, which matters when amounts are integers.
+
+### Upwind scheme
+A way to move a substance with a current on a grid: what crosses a cell face is taken from the cell the flow comes **from** (upstream). It's simple, stable, and never produces negative amounts. The downside is some extra artificial smearing (numerical diffusion), which is harmless in a soup that diffuses anyway.
+
 ### Template replication
 Copying a chain by pairing complementary units onto it, one by one (A↔U, G↔C in RNA). Copy errors are mutations. In real chemistry this needs a catalyst; in our model, a "replicase" chain.
 
@@ -40,6 +49,12 @@ float *px, *py, *energy;  // px[i], py[i], energy[i] belong to creature i
 ```
 
 A loop that touches only positions reads `px`/`py` back-to-back with no wasted bytes. One 64-byte cache line holds 16 floats, so that's 16 creatures' `x` in one memory load. It also lets the compiler use **SIMD** (one instruction processing 4–8 floats at once). The new `Simulation` struct uses SoA for "hot" per-tick data. "Cold" data such as the genome, used only at birth or in the inspector, sits in a separate pool so it doesn't pollute the cache.
+
+### Autotroph
+An organism that makes its own energy-rich building blocks from an external energy source (light, chemical energy), e.g. plants and cyanobacteria. The opposite is a heterotroph, which has to eat what others made.
+
+### Brownian motion
+The random jiggling of small particles in water, caused by collisions with water molecules. In the sim it's a small random displacement per tick, which makes particles spread out like diffusion.
 
 ### Cache line
 The unit in which the CPU moves data between RAM and its caches: 64 bytes on x86. Reading one byte loads the whole line. Reading RAM costs ~100 ns, while an L1 cache hit costs ~1 ns, so code that uses every byte of each loaded line (see SoA) runs much faster.
@@ -58,6 +73,12 @@ Skipping work for things that can't matter. In rendering: don't draw creatures o
 
 ### Dissipative structure
 An ordered pattern that exists only because energy keeps flowing through it and is "spent" (turned into heat). Examples: a candle flame, a hurricane, a living cell. Cut the energy flow and the order decays. In our soup, the light and the vents are the energy inflow, and all structures (chains, vesicles) slowly decay back into raw nutrient.
+
+### Divergence-free flow / stream function
+A flow is divergence-free when water never piles up or empties anywhere: what flows into a cell flows out. We guarantee it by building the currents from a **stream function** ψ (a height map): the flow runs along its contour lines, and the flow through each cell face is the difference of ψ at the face's two corners. Those differences cancel exactly around every cell, so the flow is divergence-free by construction. Setting ψ = 0 on the surface and floor means no water crosses the walls.
+
+### Error threshold (Eigen)
+A replicator copying with per-letter error rate *p* can't reliably keep information longer than about *1/p* letters: longer sequences accumulate errors faster than selection removes them, and the information melts away. Early life therefore needed short sequences or accurate copying, and more accurate copying needs longer, more complex replicases. This chicken-and-egg problem is known as "Eigen's paradox".
 
 ### Fast-math (`/fp:fast`, `-ffast-math`)
 Lets the compiler treat float math as ordinary algebra: reorder `(a+b)+c` as `a+(b+c)`, use faster approximate instructions, and assume no NaN/Inf. Results can differ in the last bits, but the code gets faster and easier to vectorize. That's fine for a simulation that doesn't depend on exact IEEE rounding.

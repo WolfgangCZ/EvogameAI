@@ -130,4 +130,32 @@ Grid query verified against brute force: 200k random queries (wrap edges, cones 
 - Render cost not yet measured at high counts (needs a user run)
 - Debug build not exercised this step
 
-## Milestone 8 — Biomes + Events 🔲
+---
+
+# Primordial Soup rewrite (2026-12-14)
+Creature/NN simulation replaced (last version: commit `b2dbd8f`). Design: [DESIGN.md](DESIGN.md), decisions D1–D6.
+
+## Step 1 — Environment ⏳ awaiting user test
+- Side-view water column, 512×256 field grid (131k cells): wraps horizontally, walls at surface and floor
+- Integer fields N (nutrient), M (monomer), L (lipid); 256 units of N per cell at start (33.5M total)
+- Static maps: light (exponential with depth × horizontal variation), 4 floor vents (Gaussian), currents from a stream function (rising vent plumes + background circulation, divergence-free by construction, no flow through walls)
+- Transport: diffusion + upwind currents, two passes per field, integer amounts with stochastic rounding; **conserves matter exactly**
+- Reaction registry (`EnvReaction` table): light N→M, vent N→M, vent N→L, decay M→N, L→N; energy in/out tracked
+- Counter-based hash RNG (`Hash32(cell, tick, salt)`): parallel and deterministic
+- Render: field texture (5 view modes), vent markers, current arrows, wrap shown left/right
+- UI: totals, conservation status, energy flow, perf, sliders for every parameter, charts
+- `--bench`: per-phase timing + conservation check
+
+**Verification (dev machine, 20 threads, Release)**
+- 0.70 ms/tick (transport 0.54, react 0.15) → ~1,400 ticks/s for 131k cells
+- Matter conservation: worst error 0 over 32,000 ticks
+- Equilibrium: after ~530 s of sim time, energy in 133.7k/s ≈ out 132.2k/s; N 79%, M 19%, L 1.2%
+
+**Known limitations**
+- Currents and maps are static; changing the light depth or vent layout needs a restart (`--seed`)
+- Transport is ~78% of the tick. Possible optimizations later: transport only every 2nd tick for slow fields, or fusing fields into one pass
+
+## Step 2 — Chains 🔲
+## Step 3 — Vesicles 🔲
+## Step 4 — Energy capture 🔲
+## Step 5 — Multicellularity 🔲

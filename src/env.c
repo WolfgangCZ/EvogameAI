@@ -1,0 +1,314 @@
+#include "env.h"
+#include "rng.h"
+
+#include <assert.h>
+#include <math.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define PI_F 3.14159265f
+#define STATS_STRIDE (FIELD_COUNT + 2)   /* per row: totals..., energyIn, energyOut */
+
+enum { DIR_E = 0, DIR_W, DIR_N, DIR_S };
+
+/* Horizontal distance with wrap-around, in (-FIELD_W/2, FIELD_W/2]. */
+static float WrapDX(float dx) {
+    if (dx >  0.5f * FIELD_W) dx -= FIELD_W;
+    if (dx < -0.5f * FIELD_W) dx += FIELD_W;
+    return dx;
+}
+
+/* ── Defaults ────────────────────────────────────────────────── */
+
+void EnvParamsDefault(EnvParams *p) {
+    assert(p != NULL);
+    p->lightIntensity  = 1.0f;
+    p->ventIntensity   = 1.0f;
+    p->currentStrength = 3.0f;
+    p->diffusion[FIELD_N] = 0.30f;
+    p->diffusion[FIELD_M] = 0.30f;
+    p->diffusion[FIELD_L] = 0.05f;   /* lipid aggregates diffuse slowly */
+
+    const EnvReaction rx[RX_COUNT] = {
+        { "Light N>M",   FIELD_N, FIELD_M, RATE_LIGHT, +1, 0.05f,  0.5f },
+        { "Vent N>M",    FIELD_N, FIELD_M, RATE_VENT,  +1, 0.50f,  3.0f },
+        { "Vent N>L",    FIELD_N, FIELD_L, RATE_VENT,  +1, 0.10f,  1.0f },
+        { "Decay M>N",   FIELD_M, FIELD_N, RATE_CONST, -1, 0.02f,  0.2f },
+        { "Decay L>N",   FIELD_L, FIELD_N, RATE_CONST, -1, 0.005f, 0.05f },
+    };
+    memcpy(p->reactions, rx, sizeof(rx));
+}
+
+const char *FieldName(FieldId f) {
+    static const char *names[FIELD_COUNT] = { "Nutrient", "Monomer", "Lipid" };
+    return (f >= 0 && f < FIELD_COUNT) ? names[f] : "?";
+}
+
+/* ── Static maps ─────────────────────────────────────────────── */
+
+/* Light: exponential fade with depth × gentle horizontal variation. */
+static void BuildLight(Env *e, Rng *rng) {
+    float depth = ENV_LIGHT_DEPTH * FIELD_H;
+    float ph1 = RngRange(rng, 0.0f, 2.0f * PI_F), ph2 = RngRange(rng, 0.0f, 2.0f * PI_F);
+    for (int x = 0; x < FIELD_W; x++) {
+        float u = (float)x / FIELD_W * 2.0f * PI_F;
+        float surface = 0.65f + 0.25f * sinf(2.0f * u + ph1) + 0.10f * sinf(5.0f * u + ph2);
+        for (int y = 0; y < FIELD_H; y++) {
+            e->light[y * FIELD_W + x] = surface * expf(-((float)y + 0.5f) / depth);
+        }
+    }
+}
+
+/* Vents: spaced along the floor with jitter; Gaussian source strength. */
+static void BuildVents(Env *e, Rng *rng) {
+    memset(e->vent, 0, sizeof(float) * FIELD_CELLS);
+    float spacing = (float)FIELD_W / ENV_VENT_COUNT;
+    float r2 = ENV_VENT_RADIUS * ENV_VENT_RADIUS;
+    for (int v = 0; v < ENV_VENT_COUNT; v++) {
+        int vx = (int)((v + 0.5f) * spacing + RngRange(rng, -0.3f, 0.3f) * spacing);
+        vx = ((vx % FIELD_W) + FIELD_W) % FIELD_W;
+        e->ventX[v] = vx;
+        int reach = (int)(ENV_VENT_RADIUS * 3.0f);
+        for (int y = FIELD_H - 1 - reach; y < FIELD_H; y++) {
+            if (y < 0) continue;
+            for (int dx = -reach; dx <= reach; dx++) {
+                int   x  = ((vx + dx) % FIELD_W + FIELD_W) % FIELD_W;
+                float dy = (float)(FIELD_H - 1 - y);
+                float s  = expf(-((float)(dx * dx) + dy * dy) / (2.0f * r2));
+                float *c = &e->vent[y * FIELD_W + x];
+                if (s > *c) *c = s;
+            }
+        }
+    }
+}
+
+/* Currents from a stream function ψ on cell corners → exactly divergence-free
+   face flows. ψ = 0 on surface and floor, so no flow crosses the walls.
+   Each vent drives a rising plume with return flow on both sides; a weak
+   background circulation adds large slow cells. */
+static void BuildCurrents(Env *e, Rng *rng) {
+    const int CW = FIELD_W, CH = FIELD_H + 1;      /* corner grid, x wraps */
+    float *psi = malloc(sizeof(float) * (size_t)CW * CH);
+    assert(psi != NULL);
+
+    float bgPhase = RngRange(rng, 0.0f, 2.0f * PI_F);
+    float sigma = ENV_PLUME_WIDTH;
+    for (int cy = 0; cy < CH; cy++) {
+        float vert = sinf(PI_F * (float)cy / FIELD_H);   /* 0 at surface and floor */
+        for (int cx = 0; cx < CW; cx++) {
+            float p = 0.0f;
+            for (int v = 0; v < ENV_VENT_COUNT; v++) {
+                float dx = WrapDX((float)cx - (float)e->ventX[v]);
+                /* dψ/dx > 0 at the vent → upward flow (y grows downward) */
+                p += dx * expf(-dx * dx / (2.0f * sigma * sigma));
+            }
+            p += 0.3f * sigma * sinf(2.0f * PI_F * 3.0f * (float)cx / FIELD_W + bgPhase);
+            psi[cy * CW + cx] = vert * p;
+        }
+    }
+    for (int cx = 0; cx < CW; cx++) {          /* exact zero on the walls */
+        psi[cx] = 0.0f;
+        psi[(CH - 1) * CW + cx] = 0.0f;
+    }
+
+    /* Face flows: east face of cell (x,y) lies between corners (x+1,y) and (x+1,y+1);
+       south face between corners (x,y+1) and (x+1,y+1). */
+    float maxV = 1e-6f;
+    for (int y = 0; y < FIELD_H; y++) {
+        for (int x = 0; x < FIELD_W; x++) {
+            int x1 = (x + 1) % CW;
+            float fe = psi[(y + 1) * CW + x1] - psi[y * CW + x1];
+            float fs = -(psi[(y + 1) * CW + x1] - psi[(y + 1) * CW + x]);
+            e->faceE[y * FIELD_W + x] = fe;
+            e->faceS[y * FIELD_W + x] = fs;
+            if (fabsf(fe) > maxV) maxV = fabsf(fe);
+            if (fabsf(fs) > maxV) maxV = fabsf(fs);
+        }
+    }
+    float inv = 1.0f / maxV;   /* normalize: fastest face = 1 cell/s at strength 1 */
+    for (int c = 0; c < FIELD_CELLS; c++) { e->faceE[c] *= inv; e->faceS[c] *= inv; }
+    free(psi);
+}
+
+/* ── Lifetime ────────────────────────────────────────────────── */
+
+bool EnvCreate(Env *e, uint64_t seed) {
+    assert(e != NULL);
+    memset(e, 0, sizeof(*e));
+    EnvParamsDefault(&e->p);
+
+    bool ok = true;
+    for (int f = 0; f < FIELD_COUNT; f++) {
+        e->field[f] = malloc(sizeof(int32_t) * FIELD_CELLS);
+        ok = ok && e->field[f];
+    }
+    for (int d = 0; d < 4; d++) {
+        e->out[d] = malloc(sizeof(int32_t) * FIELD_CELLS);
+        ok = ok && e->out[d];
+    }
+    e->light    = malloc(sizeof(float) * FIELD_CELLS);
+    e->vent     = malloc(sizeof(float) * FIELD_CELLS);
+    e->faceE    = malloc(sizeof(float) * FIELD_CELLS);
+    e->faceS    = malloc(sizeof(float) * FIELD_CELLS);
+    e->rowStats = malloc(sizeof(int64_t) * FIELD_H * STATS_STRIDE);
+    ok = ok && e->light && e->vent && e->faceE && e->faceS && e->rowStats;
+    if (!ok) {
+        EnvDestroy(e);
+        return false;
+    }
+
+    Rng rng;
+    RngSeed(&rng, seed);
+    BuildLight(e, &rng);
+    BuildVents(e, &rng);
+    BuildCurrents(e, &rng);
+
+    for (int c = 0; c < FIELD_CELLS; c++) {
+        e->field[FIELD_N][c] = ENV_INITIAL_NUTRIENT;
+        for (int f = 1; f < FIELD_COUNT; f++) e->field[f][c] = 0;
+    }
+    e->initialMatter  = (int64_t)ENV_INITIAL_NUTRIENT * FIELD_CELLS;
+    e->total[FIELD_N] = e->initialMatter;
+    return true;
+}
+
+void EnvDestroy(Env *e) {
+    if (!e) return;
+    for (int f = 0; f < FIELD_COUNT; f++) free(e->field[f]);
+    for (int d = 0; d < 4; d++) free(e->out[d]);
+    free(e->light); free(e->vent); free(e->faceE); free(e->faceS); free(e->rowStats);
+    memset(e, 0, sizeof(*e));
+}
+
+/* ── Transport ───────────────────────────────────────────────── */
+/* Two passes per field:
+   1) each cell decides how much it sends to each neighbor (diffusion share +
+      upwind current share), using integer amounts and stochastic rounding;
+   2) each cell subtracts what it sent and adds what its neighbors sent to it.
+   Sender and receiver use the same stored number, so matter is conserved
+   exactly. Outflow is capped below the cell's content, so amounts stay >= 0. */
+static void TransportField(Env *e, int f, uint32_t tick) {
+    const float k = fminf(e->p.diffusion[f] * FIXED_DT, 0.1f);
+    const float s = e->p.currentStrength * FIXED_DT;
+    int32_t *a  = e->field[f];
+    int32_t *oE = e->out[DIR_E], *oW = e->out[DIR_W], *oN = e->out[DIR_N], *oS = e->out[DIR_S];
+    int y;
+
+#pragma omp parallel for schedule(static)
+    for (y = 0; y < FIELD_H; y++) {
+        for (int x = 0; x < FIELD_W; x++) {
+            int c  = y * FIELD_W + x;
+            int av = a[c];
+            if (av <= 0) { oE[c] = oW[c] = oN[c] = oS[c] = 0; continue; }
+
+            int   xw = x == 0 ? FIELD_W - 1 : x - 1;
+            float fe = e->faceE[c] * s;                        /* + = flows east  */
+            float fw = e->faceE[y * FIELD_W + xw] * s;         /* west face, + = flows east (in) */
+            float fs = e->faceS[c] * s;                        /* + = flows down  */
+            float fn = y > 0 ? e->faceS[c - FIELD_W] * s : 0;  /* north face, + = flows down (in) */
+
+            float w[4];
+            w[DIR_E] = k + (fe > 0.0f ? fe : 0.0f);
+            w[DIR_W] = k + (fw < 0.0f ? -fw : 0.0f);
+            w[DIR_N] = y > 0           ? k + (fn < 0.0f ? -fn : 0.0f) : 0.0f;
+            w[DIR_S] = y < FIELD_H - 1 ? k + (fs > 0.0f ? fs : 0.0f)  : 0.0f;
+            float W = w[0] + w[1] + w[2] + w[3];
+            if (W > ENV_MAX_OUTFLOW) {
+                float sc = ENV_MAX_OUTFLOW / W;
+                for (int d = 0; d < 4; d++) w[d] *= sc;
+                W = ENV_MAX_OUTFLOW;
+            }
+
+            uint32_t h = Hash32((uint32_t)c, tick, (uint32_t)f);
+            int32_t  T = StochRound((float)av * W, h);
+
+            /* Split T by integer weights (sum of floors <= T), remainder by hash */
+            int32_t q[4], qs = 0, o[4], used = 0;
+            for (int d = 0; d < 4; d++) { q[d] = (int32_t)(w[d] * 65536.0f); qs += q[d]; }
+            if (qs <= 0) { oE[c] = oW[c] = oN[c] = oS[c] = 0; continue; }
+            for (int d = 0; d < 4; d++) { o[d] = (int32_t)((int64_t)T * q[d] / qs); used += o[d]; }
+            int r = T - used;
+            for (int i = 0, d = (int)(h & 3u); r > 0 && i < 8; i++, d = (d + 1) & 3) {
+                if (q[d] > 0) { o[d]++; r--; }
+            }
+            oE[c] = o[DIR_E]; oW[c] = o[DIR_W]; oN[c] = o[DIR_N]; oS[c] = o[DIR_S];
+        }
+    }
+
+#pragma omp parallel for schedule(static)
+    for (y = 0; y < FIELD_H; y++) {
+        for (int x = 0; x < FIELD_W; x++) {
+            int c  = y * FIELD_W + x;
+            int xe = x == FIELD_W - 1 ? 0 : x + 1;
+            int xw = x == 0 ? FIELD_W - 1 : x - 1;
+            int32_t in = oW[y * FIELD_W + xe] + oE[y * FIELD_W + xw];
+            if (y > 0)           in += oS[c - FIELD_W];
+            if (y < FIELD_H - 1) in += oN[c + FIELD_W];
+            a[c] += in - (oE[c] + oW[c] + oN[c] + oS[c]);
+        }
+    }
+}
+
+void EnvTransport(Env *e, uint32_t tick) {
+    assert(e != NULL);
+    for (int f = 0; f < FIELD_COUNT; f++) TransportField(e, f, tick);
+}
+
+/* ── Reactions + statistics ──────────────────────────────────── */
+
+void EnvReact(Env *e, uint32_t tick) {
+    assert(e != NULL);
+    float perTick[RX_COUNT];
+    for (int r = 0; r < RX_COUNT; r++) {
+        const EnvReaction *rx = &e->p.reactions[r];
+        float m = rx->source == RATE_LIGHT ? e->p.lightIntensity
+                : rx->source == RATE_VENT  ? e->p.ventIntensity : 1.0f;
+        perTick[r] = rx->rate * m * FIXED_DT;
+    }
+    int y;
+
+#pragma omp parallel for schedule(static)
+    for (y = 0; y < FIELD_H; y++) {
+        int64_t *rs = &e->rowStats[y * STATS_STRIDE];
+        for (int i = 0; i < STATS_STRIDE; i++) rs[i] = 0;
+
+        for (int x = 0; x < FIELD_W; x++) {
+            int c = y * FIELD_W + x;
+            int32_t v[FIELD_COUNT];
+            for (int f = 0; f < FIELD_COUNT; f++) v[f] = e->field[f][c];
+
+            for (int r = 0; r < RX_COUNT; r++) {
+                const EnvReaction *rx = &e->p.reactions[r];
+                float p = perTick[r];
+                if (rx->source == RATE_LIGHT)     p *= e->light[c];
+                else if (rx->source == RATE_VENT) p *= e->vent[c];
+                if (p <= 0.0f || v[rx->from] <= 0) continue;
+                if (p > 1.0f) p = 1.0f;
+                int32_t amt = StochRound((float)v[rx->from] * p,
+                                         Hash32((uint32_t)c, tick, 100u + (uint32_t)r));
+                if (amt > v[rx->from]) amt = v[rx->from];
+                v[rx->from] -= amt;
+                v[rx->to]   += amt;
+                if (rx->energy > 0)      rs[FIELD_COUNT]     += amt;
+                else if (rx->energy < 0) rs[FIELD_COUNT + 1] += amt;
+            }
+            for (int f = 0; f < FIELD_COUNT; f++) {
+                e->field[f][c] = v[f];
+                rs[f] += v[f];
+            }
+        }
+    }
+
+    /* Serial reduction in fixed row order: deterministic */
+    int64_t sum = 0;
+    for (int f = 0; f < FIELD_COUNT; f++) e->total[f] = 0;
+    e->energyIn = e->energyOut = 0;
+    for (int yy = 0; yy < FIELD_H; yy++) {
+        const int64_t *rs = &e->rowStats[yy * STATS_STRIDE];
+        for (int f = 0; f < FIELD_COUNT; f++) e->total[f] += rs[f];
+        e->energyIn  += rs[FIELD_COUNT];
+        e->energyOut += rs[FIELD_COUNT + 1];
+    }
+    for (int f = 0; f < FIELD_COUNT; f++) sum += e->total[f];
+    e->matterError = sum - e->initialMatter;
+}

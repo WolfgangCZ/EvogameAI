@@ -4,7 +4,7 @@ project(evo_sim C)
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 
-option(EVO_OPENMP "Parallelize the sense/think phase with OpenMP" ON)
+option(EVO_OPENMP "Parallelize per-cell passes with OpenMP" ON)
 option(EVO_NATIVE "Optimize for this machine's CPU (-march=native, non-portable binary)" OFF)
 
 # ── Fetch Raylib ──────────────────────────────────────────────────
@@ -33,17 +33,13 @@ FetchContent_MakeAvailable(raygui)
 set(SOURCES
     src/main.c
     src/bench.c
-    src/brain.c
-    src/genome.c
-    src/grid.c
+    src/env.c
     src/history.c
-    src/nn_view.c
     src/render.c
     src/settings.c
-    src/simulation.c
+    src/sim.c
     src/timer.c
     src/ui.c
-    src/world.c
 )
 
 add_executable(${PROJECT_NAME} ${SOURCES})

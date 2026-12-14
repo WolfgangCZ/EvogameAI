@@ -1,95 +1,130 @@
 #include "render.h"
 
 #include <math.h>
-#include "raymath.h"
+#include <stdlib.h>
+#include <string.h>
 
-/* Zoom thresholds for level of detail */
-#define LOD_VISION_ZOOM   0.5f   /* FOV cones only at or above this zoom */
-#define LOD_DETAIL_PX     6.0f   /* full circle + outline + heading above this radius in px */
-#define LOD_DOT_PX        1.5f   /* below this radius in px draw a 2px square */
-
-static Color EnergyColor(float t) {
-    if (t < 0.0f) t = 0.0f;
-    if (t > 1.0f) t = 1.0f;
-    return (Color){ (unsigned char)(255 * (1.0f - t) * 0.9f),
-                    (unsigned char)(180 * t),
-                    (unsigned char)(220 * t), 220 };
+bool RendererInit(Renderer *r) {
+    memset(r, 0, sizeof(*r));
+    r->pixels = malloc(sizeof(Color) * FIELD_CELLS);
+    if (!r->pixels) return false;
+    Image img = { r->pixels, FIELD_W, FIELD_H, 1, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8 };
+    memset(r->pixels, 0, sizeof(Color) * FIELD_CELLS);
+    r->tex = LoadTextureFromImage(img);
+    SetTextureFilter(r->tex, TEXTURE_FILTER_POINT);
+    for (int f = 0; f < FIELD_COUNT; f++) r->fieldMax[f] = (float)ENV_INITIAL_NUTRIENT;
+    return r->tex.id != 0;
 }
 
-static void DrawVisionCone(const Simulation *s, int i) {
-    float faceDeg  = s->facing[i] * RAD2DEG;
-    float halfAng  = acosf(s->cosHalf[i]);
-    float halfDeg  = halfAng * RAD2DEG;
-    int   segments = (int)(halfAng * 10.0f) + 4;
-    Vector2 p = { s->px[i], s->py[i] };
-    DrawCircleSector(p, s->vision[i], faceDeg - halfDeg, faceDeg + halfDeg,
-                     segments, (Color){ 100, 210, 255, 8 });
-    DrawCircleSectorLines(p, s->vision[i], faceDeg - halfDeg, faceDeg + halfDeg,
-                          segments, (Color){ 100, 210, 255, 30 });
+void RendererFree(Renderer *r) {
+    if (r->tex.id) UnloadTexture(r->tex);
+    free(r->pixels);
+    memset(r, 0, sizeof(*r));
 }
 
-void RenderWorld(const Simulation *s, Camera2D cam, int vpW, int vpH,
-                 int selected, bool showVision) {
-    const float zoom = cam.zoom;
+static inline unsigned char U8(float v) {
+    return (unsigned char)(v <= 0.0f ? 0 : (v >= 255.0f ? 255 : v));
+}
 
-    /* Visible world rectangle (with margin for radii/cones) */
-    Vector2 tl = GetScreenToWorld2D((Vector2){ 0, 0 }, cam);
-    Vector2 br = GetScreenToWorld2D((Vector2){ (float)vpW, (float)vpH }, cam);
-    float margin = 20.0f;
-    float minX = tl.x - margin, minY = tl.y - margin;
-    float maxX = br.x + margin, maxY = br.y + margin;
+/* Normalized, perceptually boosted amount in [0,1] */
+static inline float Norm(int32_t a, float invMax) {
+    float t = (float)a * invMax;
+    return t >= 1.0f ? 1.0f : sqrtf(t > 0.0f ? t : 0.0f);
+}
 
-    /* Background, grid, border */
-    DrawRectangle(0, 0, WORLD_WIDTH, WORLD_HEIGHT, (Color){ 18, 38, 18, 255 });
-    if (zoom >= 0.08f) {
-        const Color gridColor = { 30, 55, 30, 255 };
-        for (int x = 0; x < WORLD_WIDTH; x += 200)  DrawLine(x, 0, x, WORLD_HEIGHT, gridColor);
-        for (int y = 0; y < WORLD_HEIGHT; y += 200) DrawLine(0, y, WORLD_WIDTH, y, gridColor);
+/* Fill the pixel buffer for the current view mode. Parallel over rows. */
+static void FillPixels(Renderer *r, const Env *e, int mode) {
+    float inv[FIELD_COUNT];
+    for (int f = 0; f < FIELD_COUNT; f++) inv[f] = 1.0f / fmaxf(r->fieldMax[f], 1.0f);
+
+    int32_t rowMax[FIELD_H][FIELD_COUNT];
+    int y;
+
+#pragma omp parallel for schedule(static)
+    for (y = 0; y < FIELD_H; y++) {
+        int32_t mx[FIELD_COUNT] = { 0 };
+        for (int x = 0; x < FIELD_W; x++) {
+            int c = y * FIELD_W + x;
+            int32_t n = e->field[FIELD_N][c], m = e->field[FIELD_M][c], l = e->field[FIELD_L][c];
+            if (n > mx[FIELD_N]) mx[FIELD_N] = n;
+            if (m > mx[FIELD_M]) mx[FIELD_M] = m;
+            if (l > mx[FIELD_L]) mx[FIELD_L] = l;
+
+            float lt = e->light[c], vt = e->vent[c];
+            Color px;
+            switch (mode) {
+            case VIEW_NUTRIENT: { float t = Norm(n, inv[FIELD_N]); px = (Color){ U8(200 * t), U8(150 * t), U8(100 * t), 255 }; } break;
+            case VIEW_MONOMER:  { float t = Norm(m, inv[FIELD_M]); px = (Color){ U8(60 * t),  U8(230 * t), U8(90 * t),  255 }; } break;
+            case VIEW_LIPID:    { float t = Norm(l, inv[FIELD_L]); px = (Color){ U8(240 * t), U8(210 * t), U8(50 * t),  255 }; } break;
+            case VIEW_ENVIRONMENT: {
+                int xw = x == 0 ? FIELD_W - 1 : x - 1;
+                float u = 0.5f * (e->faceE[c] + e->faceE[y * FIELD_W + xw]);
+                float v = 0.5f * (e->faceS[c] + (y > 0 ? e->faceS[c - FIELD_W] : 0.0f));
+                float sp = sqrtf(u * u + v * v);
+                px = (Color){ U8(255 * vt), U8(180 * sp), U8(255 * sqrtf(lt)), 255 };
+            } break;
+            default: {  /* composite */
+                float tn = Norm(n, inv[FIELD_N]), tm = Norm(m, inv[FIELD_M]), tl = Norm(l, inv[FIELD_L]);
+                float sl = sqrtf(lt);
+                float R = 6  + 20 * sl + 45 * tn + 40  * tm + 230 * tl + 200 * vt;
+                float G = 12 + 55 * sl + 35 * tn + 210 * tm + 190 * tl + 60  * vt;
+                float B = 28 + 80 * sl + 25 * tn + 70  * tm + 30  * tl + 20  * vt;
+                px = (Color){ U8(R), U8(G), U8(B), 255 };
+            } break;
+            }
+            r->pixels[c] = px;
+        }
+        for (int f = 0; f < FIELD_COUNT; f++) rowMax[y][f] = mx[f];
     }
-    DrawRectangleLines(0, 0, WORLD_WIDTH, WORLD_HEIGHT, (Color){ 80, 160, 80, 255 });
 
-    /* Food: one quad each, at least ~1.5 screen px */
-    const World *w = &s->world;
-    float fsz  = fmaxf(FOOD_SIZE, 1.5f / zoom);
-    float half = fsz * 0.5f;
-    const Color foodColor = { 80, 200, 80, 220 };
-    for (int i = 0; i < w->count; i++) {
-        float x = w->x[i], y = w->y[i];
-        if (x < minX || x > maxX || y < minY || y > maxY) continue;
-        DrawRectangleV((Vector2){ x - half, y - half }, (Vector2){ fsz, fsz }, foodColor);
+    /* Next frame normalizes by this frame's maxima */
+    for (int f = 0; f < FIELD_COUNT; f++) {
+        int32_t m = 1;
+        for (int yy = 0; yy < FIELD_H; yy++) if (rowMax[yy][f] > m) m = rowMax[yy][f];
+        r->fieldMax[f] = (float)m;
     }
+}
 
-    /* Creatures with LOD */
-    bool cones = showVision && zoom >= LOD_VISION_ZOOM;
-    for (int i = 0; i < s->count; i++) {
-        float x = s->px[i], y = s->py[i];
-        if (x < minX || x > maxX || y < minY || y > maxY) continue;
-
-        Color col = EnergyColor(s->energy[i] / s->maxEnergy[i]);
-        float r   = s->size[i];
-        float rpx = r * zoom;
-        Vector2 p = { x, y };
-
-        if (cones) DrawVisionCone(s, i);
-
-        if (rpx < LOD_DOT_PX) {
-            float h = 1.0f / zoom;
-            DrawRectangleV((Vector2){ x - h, y - h }, (Vector2){ 2 * h, 2 * h }, col);
-        } else if (rpx < LOD_DETAIL_PX) {
-            DrawCircleSector(p, r, 0.0f, 360.0f, 8, col);
-        } else {
-            DrawCircleV(p, r, col);
-            DrawCircleLinesV(p, r, (Color){ 255, 255, 255, 60 });
-            Vector2 end = { x + s->dirX[i] * r * 1.8f, y + s->dirY[i] * r * 1.8f };
-            DrawLineV(p, end, (Color){ 255, 255, 255, 120 });
+/* Arrows showing current direction/speed on a coarse lattice */
+static void DrawCurrents(const Env *e, float strength) {
+    const int step = 12;
+    const float scale = (float)CELL_PX * step * 0.8f;
+    for (int y = step / 2; y < FIELD_H; y += step) {
+        for (int x = step / 2; x < FIELD_W; x += step) {
+            int c = y * FIELD_W + x;
+            float u = e->faceE[c], v = e->faceS[c];
+            float len = sqrtf(u * u + v * v);
+            if (len < 0.02f) continue;
+            Vector2 p = { ((float)x + 0.5f) * CELL_PX, ((float)y + 0.5f) * CELL_PX };
+            Vector2 q = { p.x + u * scale, p.y + v * scale };
+            unsigned char a = (unsigned char)(80 + 150 * fminf(len * fmaxf(strength, 0.5f) / 3.0f, 1.0f));
+            DrawLineV(p, q, (Color){ 220, 240, 255, a });
+            DrawCircleV(q, 1.5f, (Color){ 220, 240, 255, a });
         }
     }
+}
 
-    /* Selected creature: always show cone + highlight ring */
-    if (selected >= 0 && selected < s->count) {
-        if (!cones) DrawVisionCone(s, selected);
-        float ringR = fmaxf(s->size[selected] + 4.0f, 6.0f / zoom);
-        DrawCircleLinesV((Vector2){ s->px[selected], s->py[selected] }, ringR,
-                         (Color){ 255, 220, 80, 255 });
+void RenderWorld(Renderer *r, const Simulation *s, const SimSettings *st, Camera2D cam,
+                 int vpW, int vpH) {
+    (void)vpW; (void)vpH; (void)cam;
+    FillPixels(r, &s->env, st->viewMode);
+    UpdateTexture(r->tex, r->pixels);
+
+    Rectangle src = { 0, 0, (float)FIELD_W, (float)FIELD_H };
+    for (int k = -1; k <= 1; k++) {   /* horizontal wrap: neighbors left and right */
+        Rectangle dst = { k * WORLD_PX_W, 0, WORLD_PX_W, WORLD_PX_H };
+        Color tint = k == 0 ? WHITE : (Color){ 150, 150, 150, 255 };
+        DrawTexturePro(r->tex, src, dst, (Vector2){ 0, 0 }, 0.0f, tint);
     }
+    DrawRectangleLinesEx((Rectangle){ 0, 0, WORLD_PX_W, WORLD_PX_H }, 1.0f / cam.zoom,
+                         (Color){ 90, 120, 140, 255 });
+
+    /* Vent markers on the floor */
+    for (int v = 0; v < ENV_VENT_COUNT; v++) {
+        Vector2 p = { ((float)s->env.ventX[v] + 0.5f) * CELL_PX, WORLD_PX_H };
+        DrawTriangle((Vector2){ p.x - 8, p.y }, (Vector2){ p.x + 8, p.y }, (Vector2){ p.x, p.y - 10 },
+                     (Color){ 255, 110, 40, 255 });
+    }
+
+    if (st->showCurrents) DrawCurrents(&s->env, s->env.p.currentStrength);
 }

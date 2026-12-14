@@ -37,3 +37,25 @@ static inline int RngInt(Rng *r, int lo, int hi) {
     uint64_t span = (uint64_t)(hi - lo) + 1u;
     return lo + (int)(((uint64_t)RngU32(r) * span) >> 32);
 }
+
+/* ── Counter-based randomness ─────────────────────────────────── */
+/* A pure function of its inputs: the same (a,b,c) always gives the same bits.
+   Used in parallel per-cell passes (key = cell, tick, salt): no shared state,
+   deterministic regardless of thread count. */
+static inline uint32_t Hash32(uint32_t a, uint32_t b, uint32_t c) {
+    uint32_t h = a * 0x9E3779B1u;
+    h ^= (b + 0x7F4A7C15u) * 0x85EBCA77u;
+    h ^= (c + 0x165667B1u) * 0xC2B2AE3Du;
+    h ^= h >> 15; h *= 0x2C1B3C6Du;
+    h ^= h >> 12; h *= 0x297A2D39u;
+    h ^= h >> 15;
+    return h;
+}
+
+/* Stochastic rounding of x >= 0: floor(x) + 1 with probability frac(x).
+   `bits` is a random 32-bit value (e.g. from Hash32). Exact on average. */
+static inline int32_t StochRound(float x, uint32_t bits) {
+    int32_t whole = (int32_t)x;
+    float   frac  = x - (float)whole;
+    return whole + ((float)(bits >> 8) * (1.0f / 16777216.0f) < frac ? 1 : 0);
+}
