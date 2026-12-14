@@ -89,7 +89,6 @@ void SimStep(Simulation *s) {
         v[HS_VES_PN]     = vs->avgP[0];
         v[HS_VES_PM]     = vs->avgP[1];
         v[HS_VES_PL]     = vs->avgP[2];
-        v[HS_DUPLEX]     = cs->count ? 100.0f * (float)cs->duplexed / (float)cs->count : 0.0f;
         v[HS_CYC_DAY]    = e->cyc.day;
         v[HS_CYC_VENT]   = e->cyc.vent;
         v[HS_CYC_HEAT]   = e->cyc.heat;

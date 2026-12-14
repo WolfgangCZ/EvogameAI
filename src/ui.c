@@ -168,9 +168,6 @@ static void ChainsTab(Lay *L, Simulation *s) {
         Text(L, TextFormat("per s: new %.0f  break %.0f  repaired %.0f  fray %.0f",
                            cs->ev.dimers * inv, cs->ev.breaks * inv, cs->ev.repairs * inv,
                            cs->ev.frays * inv), 10, c, 13);
-        Text(L, TextFormat("paired %lld (%.1f%%)  separated %.0f/s",
-                           (long long)cs->duplexed, cs->count ? 100.0 * (double)cs->duplexed / cs->count : 0.0,
-                           cs->ev.melts * inv), 10, c, 13);
         Text(L, TextFormat("copies/s: replicase %.0f / other %.0f",
                            cs->ev.copiesReplicase * inv, cs->ev.copiesOther * inv), 10, c, 13);
         if (cs->ev.dropped)
@@ -190,9 +187,6 @@ static void ChainsTab(Lay *L, Simulation *s) {
         Chart(L, h, sA, kAbilCol, 4, "With motif: replicase / synthase / stabilizer / ligase");
         Chart(L, h, sRx, kAbilCol, 1, "Exact replicases");
         Chart(L, h, sP, cP, 2, "Copies/s: replicases (red) / others (grey)");
-        int sDu[] = { HS_DUPLEX };
-        Color cDu[] = { { 200, 160, 255, 255 } };
-        Chart(L, h, sDu, cDu, 1, "Paired strands (% of chains)");
     }
 }
 
@@ -348,7 +342,7 @@ static void ToolsTab(Lay *L, Simulation *s, UiState *ui) {
         Text(L, TextFormat("Glyphs appear at zoom >= %.0fx (wheel).", GLYPH_MIN_ZOOM), 10, dim, 13);
         Text(L, "Size = length; red replicase, yellow synthase,", 10, dim, 13);
         Text(L, "blue stabilizer, green ligase, grey none;", 10, dim, 13);
-        Text(L, "ring = exact motif; dark with a bar = paired.", 10, dim, 13);
+        Text(L, "ring = exact motif.", 10, dim, 13);
     }
 }
 

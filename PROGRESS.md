@@ -320,6 +320,11 @@ Complementary copying makes replication two-step and slower, strongly couples it
 - Complement on, no seeding, 20 min: thermo 0.3 / 1 / 3 → no exact replicase in any; densest tiles 9–11 chains near the surface (chains live in the lit band, avg length 3; open water has no pores to trap them)
 - Diagnosis: the first complementary replicase cannot arise (near-miss replicases only make inert minus strands). Candidate: non-enzymatic template copying
 
+### Step 3h — Complementary copying removed ✅
+- User decision: too many mechanics for no gain (never ignited on its own, thermophoresis didn't help). Removed: `complement`/`melt`/`meltExp`, per-chain `dup` byte, duplex stats/chart/glyphs, inspector minus-strand line
+- Kept: local temperature (breakage/decay × heat, copying × (2 − heat), HEAT view), thermophoresis
+- 1 vs 20 threads bit-identical, conservation OK
+
 ## Perf: fused transport (user suggestion) ✅
 - All three fields in one pass (2 parallel regions/tick instead of 6), current weights computed once per tile, split of T via one reciprocal instead of 4 × 64-bit divisions (exact fix-up keeps the sum = T), outflows stored interleaved (16 B per tile per field), `schedule(dynamic, 4)`
 - GCC 15, spontaneous run, `--warmup 30000 --ticks 2000`:
@@ -334,7 +339,7 @@ Complementary copying makes replication two-step and slower, strongly couples it
 
 ## Planned mechanisms (order agreed)
 1. ✅ **Environmental cycles**: day/night, temperature, wet/dry phases modulating rates
-2. ✅ **Complementary copying**: copies are complementary strands (A↔B, C↔D), duplexes need heat to separate; minus strands inactive
+2. ❌ **Complementary copying**: tried (3e–3g), removed in 3h
 3. **Recombination**: template switching during copying (hybrid copies, gene linking)
 4. **Vesicle fusion + lipid competition**: merging contents (horizontal transfer), better membranes steal lipid
 5. **Mineral surfaces**: clay catalysis map (polymerization, vesicle formation)

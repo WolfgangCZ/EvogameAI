@@ -13,7 +13,7 @@
 #endif
 
 /* Copies accumulated since the last report line (averaged over the interval). */
-static long long s_copyRep, s_copyOther, s_reportTicks, s_vesDiv, s_breaks, s_repairs, s_melts;
+static long long s_copyRep, s_copyOther, s_reportTicks, s_vesDiv, s_breaks, s_repairs;
 
 static void AccumulateReport(const Simulation *s) {
     s_copyRep   += s->chains.ev.copiesReplicase;
@@ -21,7 +21,6 @@ static void AccumulateReport(const Simulation *s) {
     s_vesDiv    += s->chains.ev.vesDivided;
     s_breaks    += s->chains.ev.breaks;
     s_repairs   += s->chains.ev.repairs;
-    s_melts     += s->chains.ev.melts;
     s_reportTicks++;
 }
 
@@ -30,14 +29,13 @@ static void PrintReport(const Simulation *s) {
     const ChainSys *cs = &s->chains;
     double sec = s_reportTicks > 0 ? s_reportTicks * FIXED_DT : 1.0;
     printf("  t=%6.0fs chains %8d len %.2f | rep %5d/%6d syn %5d/%6d stab %6d/%7d lig %6d/%7d | copies/s rep %5.0f other %5.0f"
-           " | break/s %5.0f repaired %5.0f | paired %4.1f%% melt/s %5.0f\n",
+           " | break/s %5.0f repaired %5.0f\n",
            s->tick * FIXED_DT, cs->count, cs->count ? (double)cs->letters / cs->count : 0.0,
            cs->withAbility[ABIL_REPLICASE][1], cs->withAbility[ABIL_REPLICASE][0],
            cs->withAbility[ABIL_SYNTHASE][1], cs->withAbility[ABIL_SYNTHASE][0],
            cs->withAbility[ABIL_STABILIZER][1], cs->withAbility[ABIL_STABILIZER][0],
            cs->withAbility[ABIL_LIGASE][1], cs->withAbility[ABIL_LIGASE][0],
-           s_copyRep / sec, s_copyOther / sec, s_breaks / sec, s_repairs / sec,
-           cs->count ? 100.0 * (double)cs->duplexed / cs->count : 0.0, s_melts / sec);
+           s_copyRep / sec, s_copyOther / sec, s_breaks / sec, s_repairs / sec);
     const VesSys *vs = &s->ves;
     printf("           vesicles %6d enclosed %7lld | with rep %4d/%5d syn %4d/%5d lig %4d/%5d | divisions/s %.1f"
            " | pNML %.2f %.2f %.2f syn %.2f %.2f %.2f\n",
@@ -47,7 +45,7 @@ static void PrintReport(const Simulation *s) {
            vs->withAbility[ABIL_LIGASE][1], vs->withAbility[ABIL_LIGASE][0],
            s_vesDiv / sec, vs->avgP[0], vs->avgP[1], vs->avgP[2],
            vs->avgPSyn[0], vs->avgPSyn[1], vs->avgPSyn[2]);
-    s_vesDiv = s_breaks = s_repairs = s_melts = 0;
+    s_vesDiv = s_breaks = s_repairs = 0;
     s_copyRep = s_copyOther = s_reportTicks = 0;
     fflush(stdout);
 }

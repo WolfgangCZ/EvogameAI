@@ -113,7 +113,7 @@ static inline float EnvHeat(const Env *e, int c) {
                           + e->p.sunHeat * e->light[c] * e->cyc.day);
 }
 
-/* Copy-rate factor at temperature factor `heat`: copying needs cool, paired strands */
+/* Copy-rate factor at temperature factor `heat`: copying is fastest in cool water */
 static inline float EnvCopyFactor(float heat) { float f = 2.0f - heat; return f > 0.0f ? f : 0.0f; }
 
 /* Diffusion + currents for every field. Exactly conserves matter. Parallel. */

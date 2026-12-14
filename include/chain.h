@@ -11,13 +11,6 @@
 #define CHAIN_MAX_LEN 32
 #define CHAIN_MIN_LEN  2   /* shorter pieces dissolve back into nutrient */
 
-/* Complementary strand: A<->B, C<->D (letter value XOR 1). Strands are not
-   reversed (simplification of real antiparallel pairing). */
-static inline uint64_t ChainComplement(uint64_t seq, int len) {
-    uint64_t mask = len >= 32 ? ~0ull : ((1ull << (2 * len)) - 1ull);
-    return (seq ^ 0x5555555555555555ull) & mask;
-}
-
 /* ── Ability registry ────────────────────────────────────────── */
 /* Adding an ability = enum entry + motif row in chain.c + the code that uses it. */
 typedef enum {
@@ -52,11 +45,6 @@ typedef struct {
     float mutation;       /* per-letter copy error probability */
     float synthRate;      /* M→L conversions per second by an exact synthase */
     float stabilizer;     /* breakage multiplier with exact stabilizer */
-    float complement;     /* 1 = copies are complementary strands that stay paired (duplex)
-                             until heat separates them; 0 = direct copies, no pairing */
-    float melt;           /* duplex separation per strand per second at local heat 1
-                             (local heat: warm vent plumes, sunlit surface, cool open water) */
-    float meltExp;        /* temperature sensitivity: melt × heat^meltExp */
     float ligase;         /* repair strength s: a break in a group is sealed with chance
                              sL/(sL+1), L = ligases in the group (exact 1, one mismatch 0.5) */
     float tagLen;         /* template recognition: first N letters must match the replicase's own (0 = off) */
@@ -75,7 +63,6 @@ typedef struct {
     uint8_t  *len;
     uint8_t  *abil;       /* cached ability qualities (ABIL_Q) */
     int32_t  *ves;        /* enclosing vesicle index, -1 = free in the water */
-    uint8_t  *dup;        /* 1 = paired in a duplex: inactive, can't be copied */
 } ChainArrays;
 
 /* Per-tick event counters (for stats/charts) */
@@ -90,7 +77,6 @@ typedef struct {
     int64_t synth;            /* M→L conversions by synthases */
     int64_t dropped;          /* births blocked by capacity */
     int64_t frays;            /* letters lost from chain ends */
-    int64_t melts;            /* duplex strands separated */
     int64_t vesFormed;        /* vesicle events (counted here: they happen in ChainReact) */
     int64_t vesDivided;
     int64_t vesBurst;
@@ -120,7 +106,6 @@ typedef struct {
     uint8_t    *alive;
     uint64_t   *childSeq;
     uint8_t    *childLen;
-    uint8_t    *childDup;     /* child starts paired (copy, or piece of a paired chain) */
     uint8_t    *dimer;        /* per tile: 0 = none, else 0x10 | 4-bit sequence */
     int32_t    *vtag;         /* [capacity] vesicle tag of the survivor (VTAG_*, vesicle.h) */
     int32_t    *ctag;         /* [capacity] vesicle tag of the child */
@@ -133,7 +118,6 @@ typedef struct {
     ChainEvents ev;
     int64_t     letters;      /* matter held in chains */
     int64_t     enclosed;     /* chains inside vesicles */
-    int64_t     duplexed;     /* chains currently paired */
     int32_t     withAbility[ABIL_COUNT][2];  /* [ability][partial, exact] chain counts */
     int64_t     fieldDelta[FIELD_COUNT];     /* net change chains caused in fields this tick */
 } ChainSys;
