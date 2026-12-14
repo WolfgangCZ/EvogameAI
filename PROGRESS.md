@@ -313,6 +313,20 @@ Complementary copying makes replication two-step and slower, strongly couples it
 - User test: `build.ps1 -Run` with latest code (incl. local temperature) works; short bench 2.56 ms/tick, conservation OK.
 - Equilibrium bench (GCC, 16 threads, `--warmup 30000`, sim 517 s, 35k chains, 3.1k vesicles): 3.33 ms/tick; transport 1.56 (47%), ch.sort 0.36, react 0.35, ch.react 0.35. Not comparable to earlier MSVC numbers (other machine, 6 threads).
 
+**2-hour run** (complement on, no seeding, 432k ticks): no exact replicase ever appeared (partials 0–5). With complement off replicators ignite by ~1000 s. Next: thermophoresis (thermal traps).
+
+## Perf: fused transport (user suggestion) ✅
+- All three fields in one pass (2 parallel regions/tick instead of 6), current weights computed once per tile, split of T via one reciprocal instead of 4 × 64-bit divisions (exact fix-up keeps the sum = T), outflows stored interleaved (16 B per tile per field), `schedule(dynamic, 4)`
+- GCC 15, spontaneous run, `--warmup 30000 --ticks 2000`:
+
+| threads | transport before → after | total before → after |
+|---|---|---|
+| 6 | 1.206 → 0.78 ms | 2.28 → 1.85 ms (−19%) |
+| 16 | 0.758 → 0.40 ms | 1.67 → 1.27 ms (−24%) |
+
+- `dynamic, 4` vs `static`: equal at 6 threads, ~5% better at 16 (kept for hybrid CPUs)
+- Conservation OK, fields never negative, 1 vs 20 threads bit-identical. Runs are not bit-identical to before (leftover units fall differently); physics unchanged
+
 ## Planned mechanisms (order agreed)
 1. ✅ **Environmental cycles**: day/night, temperature, wet/dry phases modulating rates
 2. ✅ **Complementary copying**: copies are complementary strands (A↔B, C↔D), duplexes need heat to separate; minus strands inactive

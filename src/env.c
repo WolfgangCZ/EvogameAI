@@ -186,9 +186,9 @@ bool EnvCreate(Env *e, uint64_t seed) {
         e->field[f] = malloc(sizeof(int32_t) * FIELD_TILES);
         ok = ok && e->field[f];
     }
-    for (int d = 0; d < 4; d++) {
-        e->out[d] = malloc(sizeof(int32_t) * FIELD_TILES);
-        ok = ok && e->out[d];
+    for (int f = 0; f < FIELD_COUNT; f++) {
+        e->out[f] = malloc(sizeof(int32_t) * 4 * FIELD_TILES);
+        ok = ok && e->out[f];
     }
     e->light    = malloc(sizeof(float) * FIELD_TILES);
     e->vent     = malloc(sizeof(float) * FIELD_TILES);
@@ -221,83 +221,104 @@ bool EnvCreate(Env *e, uint64_t seed) {
 void EnvDestroy(Env *e) {
     if (!e) return;
     for (int f = 0; f < FIELD_COUNT; f++) free(e->field[f]);
-    for (int d = 0; d < 4; d++) free(e->out[d]);
+    for (int f = 0; f < FIELD_COUNT; f++) free(e->out[f]);
     free(e->light); free(e->vent); free(e->plume); free(e->faceE); free(e->faceS); free(e->rowStats);
     memset(e, 0, sizeof(*e));
 }
 
 /* ── Transport ───────────────────────────────────────────────── */
-/* Two passes per field:
-   1) each tile decides how much it sends to each neighbor (diffusion share +
-      upwind current share), using integer amounts and stochastic rounding;
+/* Two passes, all fields fused (2 parallel regions per tick instead of 6):
+   1) each tile decides how much of each field it sends to each neighbor
+      (diffusion share + upwind current share), using integer amounts and
+      stochastic rounding;
    2) each tile subtracts what it sent and adds what its neighbors sent to it.
    Sender and receiver use the same stored number, so matter is conserved
-   exactly. Outflow is capped below the tile's content, so amounts stay >= 0. */
-static void TransportField(Env *e, int f, uint32_t tick) {
-    const float k = fminf(e->p.diffusion[f] * FIXED_DT, 0.1f);
-    const float s = e->p.currentStrength * FIXED_DT;
-    int32_t *a  = e->field[f];
-    int32_t *oE = e->out[DIR_E], *oW = e->out[DIR_W], *oN = e->out[DIR_N], *oS = e->out[DIR_S];
-    int y;
+   exactly. Outflow is capped below the tile's content, so amounts stay >= 0.
+   The current part of the weights depends only on the tile, so it is computed
+   once and shared by N, M and L. */
 
-#pragma omp parallel for schedule(static)
-    for (y = 0; y < FIELD_H; y++) {
-        for (int x = 0; x < FIELD_W; x++) {
-            int c  = y * FIELD_W + x;
-            int av = a[c];
-            if (av <= 0) { oE[c] = oW[c] = oN[c] = oS[c] = 0; continue; }
-
-            int   xw = x == 0 ? FIELD_W - 1 : x - 1;
-            float fe = e->faceE[c] * s;                        /* + = flows east  */
-            float fw = e->faceE[y * FIELD_W + xw] * s;         /* west face, + = flows east (in) */
-            float fs = e->faceS[c] * s;                        /* + = flows down  */
-            float fn = y > 0 ? e->faceS[c - FIELD_W] * s : 0;  /* north face, + = flows down (in) */
-
-            float w[4];
-            w[DIR_E] = k + (fe > 0.0f ? fe : 0.0f);
-            w[DIR_W] = k + (fw < 0.0f ? -fw : 0.0f);
-            w[DIR_N] = y > 0           ? k + (fn < 0.0f ? -fn : 0.0f) : 0.0f;
-            w[DIR_S] = y < FIELD_H - 1 ? k + (fs > 0.0f ? fs : 0.0f)  : 0.0f;
-            float W = w[0] + w[1] + w[2] + w[3];
-            if (W > ENV_MAX_OUTFLOW) {
-                float sc = ENV_MAX_OUTFLOW / W;
-                for (int d = 0; d < 4; d++) w[d] *= sc;
-                W = ENV_MAX_OUTFLOW;
-            }
-
-            uint32_t h = Hash32((uint32_t)c, tick, (uint32_t)f);
-            int32_t  T = StochRound((float)av * W, h);
-
-            /* Split T by integer weights (sum of floors <= T), remainder by hash */
-            int32_t q[4], qs = 0, o[4], used = 0;
-            for (int d = 0; d < 4; d++) { q[d] = (int32_t)(w[d] * 65536.0f); qs += q[d]; }
-            if (qs <= 0) { oE[c] = oW[c] = oN[c] = oS[c] = 0; continue; }
-            for (int d = 0; d < 4; d++) { o[d] = (int32_t)((int64_t)T * q[d] / qs); used += o[d]; }
-            int r = T - used;
-            for (int i = 0, d = (int)(h & 3u); r > 0 && i < 8; i++, d = (d + 1) & 3) {
-                if (q[d] > 0) { o[d]++; r--; }
-            }
-            oE[c] = o[DIR_E]; oW[c] = o[DIR_W]; oN[c] = o[DIR_N]; oS[c] = o[DIR_S];
-        }
+/* Split T >= 0 units over 4 directions in proportion to w (sum W > 0), exactly:
+   floors via one reciprocal (no integer division), then a fix-up so the parts
+   sum to T even if float rounding over- or undershoots; leftover units go to
+   hash-chosen directions with w > 0. */
+static inline void SplitOut(int32_t T, const float w[4], float W, uint32_t h, int32_t o[4]) {
+    const float scale = (float)T / W;
+    int32_t used = 0;
+    for (int d = 0; d < 4; d++) { o[d] = (int32_t)(w[d] * scale); used += o[d]; }
+    int32_t r = T - used;
+    while (r < 0) {                      /* rare: float overshoot, take from the largest */
+        int m = 0;
+        for (int d = 1; d < 4; d++) if (o[d] > o[m]) m = d;
+        o[m]--; r++;
     }
-
-#pragma omp parallel for schedule(static)
-    for (y = 0; y < FIELD_H; y++) {
-        for (int x = 0; x < FIELD_W; x++) {
-            int c  = y * FIELD_W + x;
-            int xe = x == FIELD_W - 1 ? 0 : x + 1;
-            int xw = x == 0 ? FIELD_W - 1 : x - 1;
-            int32_t in = oW[y * FIELD_W + xe] + oE[y * FIELD_W + xw];
-            if (y > 0)           in += oS[c - FIELD_W];
-            if (y < FIELD_H - 1) in += oN[c + FIELD_W];
-            a[c] += in - (oE[c] + oW[c] + oN[c] + oS[c]);
-        }
+    for (int i = 0, d = (int)(h & 3u); r > 0 && i < 8; i++, d = (d + 1) & 3) {
+        if (w[d] > 0.0f) { o[d]++; r--; }
     }
 }
 
 void EnvTransport(Env *e, uint32_t tick) {
     assert(e != NULL);
-    for (int f = 0; f < FIELD_COUNT; f++) TransportField(e, f, tick);
+    const float s = e->p.currentStrength * FIXED_DT;
+    float k[FIELD_COUNT];
+    for (int f = 0; f < FIELD_COUNT; f++) k[f] = fminf(e->p.diffusion[f] * FIXED_DT, 0.1f);
+    int y;
+
+#pragma omp parallel for schedule(dynamic, 4)
+    for (y = 0; y < FIELD_H; y++) {
+        const float kn = y > 0 ? 1.0f : 0.0f, ks = y < FIELD_H - 1 ? 1.0f : 0.0f;   /* walls */
+        for (int x = 0; x < FIELD_W; x++) {
+            int c  = y * FIELD_W + x;
+            int xw = x == 0 ? FIELD_W - 1 : x - 1;
+            /* Current (upwind) part of the weights: per tile, shared by all fields */
+            float fe = e->faceE[c] * s;                        /* + = flows east  */
+            float fw = e->faceE[y * FIELD_W + xw] * s;         /* west face, + = flows east (in) */
+            float fs = e->faceS[c] * s;                        /* + = flows down  */
+            float fn = y > 0 ? e->faceS[c - FIELD_W] * s : 0;  /* north face, + = flows down (in) */
+            float adv[4];
+            adv[DIR_E] = fe > 0.0f ? fe : 0.0f;
+            adv[DIR_W] = fw < 0.0f ? -fw : 0.0f;
+            adv[DIR_N] = (fn < 0.0f ? -fn : 0.0f) * kn;
+            adv[DIR_S] = (fs > 0.0f ? fs : 0.0f) * ks;
+
+            for (int f = 0; f < FIELD_COUNT; f++) {
+                int32_t *o = &e->out[f][c * 4];
+                int av = e->field[f][c];
+                if (av <= 0) { o[0] = o[1] = o[2] = o[3] = 0; continue; }
+                float w[4];
+                w[DIR_E] = k[f] + adv[DIR_E];
+                w[DIR_W] = k[f] + adv[DIR_W];
+                w[DIR_N] = k[f] * kn + adv[DIR_N];
+                w[DIR_S] = k[f] * ks + adv[DIR_S];
+                float W = w[0] + w[1] + w[2] + w[3];
+                if (W <= 0.0f) { o[0] = o[1] = o[2] = o[3] = 0; continue; }
+                if (W > ENV_MAX_OUTFLOW) {
+                    float sc = ENV_MAX_OUTFLOW / W;
+                    for (int d = 0; d < 4; d++) w[d] *= sc;
+                    W = ENV_MAX_OUTFLOW;
+                }
+                uint32_t h = Hash32((uint32_t)c, tick, (uint32_t)f);
+                int32_t  T = StochRound((float)av * W, h);
+                SplitOut(T, w, W, h >> 8, o);
+            }
+        }
+    }
+
+#pragma omp parallel for schedule(dynamic, 4)
+    for (y = 0; y < FIELD_H; y++) {
+        for (int x = 0; x < FIELD_W; x++) {
+            int c  = y * FIELD_W + x;
+            int ce = y * FIELD_W + (x == FIELD_W - 1 ? 0 : x + 1);
+            int cw = y * FIELD_W + (x == 0 ? FIELD_W - 1 : x - 1);
+            for (int f = 0; f < FIELD_COUNT; f++) {
+                const int32_t *o = e->out[f];
+                int32_t in = o[ce * 4 + DIR_W] + o[cw * 4 + DIR_E];
+                if (y > 0)           in += o[(c - FIELD_W) * 4 + DIR_S];
+                if (y < FIELD_H - 1) in += o[(c + FIELD_W) * 4 + DIR_N];
+                const int32_t *m = &o[c * 4];
+                e->field[f][c] += in - (m[0] + m[1] + m[2] + m[3]);
+            }
+        }
+    }
 }
 
 /* ── Reactions + statistics ──────────────────────────────────── */

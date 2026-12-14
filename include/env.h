@@ -74,7 +74,8 @@ typedef struct {
     EnvCycle  cyc;                 /* this tick's cycle factors */
 
     int32_t *field[FIELD_COUNT];   /* [FIELD_TILES] matter amounts */
-    int32_t *out[4];               /* transport scratch: amount sent E, W, N, S */
+    int32_t *out[FIELD_COUNT];     /* transport scratch per field: [tile*4 + dir] amount sent
+                                      E, W, N, S (a tile's 4 values share 16 bytes) */
 
     /* Static maps (built once from the seed) */
     float   *light;      /* [FIELD_TILES] 0..1, surface-lit, fades with depth */
