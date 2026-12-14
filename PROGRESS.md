@@ -369,6 +369,18 @@ Complementary copying makes replication two-step and slower, strongly couples it
 
 - **Finding:** pigment helps (+25% early, +7% at 600 s vs the same genome without it) but the gene is still slowly lost: M is not scarce (vents + light make plenty) and captured M leaks out through the membrane (pM stays ~1). The 6 extra letters cost more (slower copying) than the energy gains
 
+- **Scarce M** (`rxLight=0.01`, `rxVentM=0.1`, 5× less abiotic N→M), 100 protocells, 600 s:
+
+| run | vesicles | divisions/s | vesicles with exact pigment |
+|---|---|---|---|
+| no pigment (rep+syn+stab) | 16.5k | 54 | – |
+| pigment gene, `pigment=0` | 11.8k | 34 | 112 |
+| pigment gene, `pigment` 2 | 16.1k | 51 | 1118 → 327 |
+| same + tight M membrane (`vesPerm` 0.05) | 6.6k | 7.5 | 469 → 71 (no pigment: 5.8k vesicles) |
+| pigment gene, `pigment` 10 | **90.6k** | 291 | 11.3k → 5.5k |
+
+- Finding: leaking is not the main problem (tight membranes starve everyone, M import stays the main source). At 2/s a pigment makes ~0.5 M/s averaged over the day vs 24 M per genome copy: too weak. At 10/s pigment protocells grow 5.5× larger than non-pigment ones in scarce water, and the gene is kept much better (the replicase gene is now the one being lost fastest)
+
 ### Visual: enclosed chains distinct ✅ (confirmed by user; build.ps1 now skips old 32-bit MinGW.org GCC 6)
 - Vesicle fill drawn under glyphs, ring over; enclosed chains round with dark outline, free chains faded hexagons (membranes on)
 - Enclosed chains no longer jiggle (fixed offset in their vesicle; chemistry is per vesicle so nothing changes physically): ch.move 0.095 → 0.080 ms (86k chains, 62k enclosed, 20 threads). 1 vs 20 threads bit-identical
