@@ -45,8 +45,19 @@ Four global rhythms; each is a factor = max(0, 1 + amp · sin(2π t / period)), 
 |---|---|---|
 | **Day/night** (`day`) | light N → M and UV breakage of chains (at amp 1: dark at night, double at noon) | `dayPeriod` 120 s / `dayAmp` 1 |
 | **Vent pulses** (`vent`) | vent N → M and N → L | `ventPeriod` 900 s / `ventAmp` 0.5 |
-| **Temperature** (`heat`) | hot: chain breakage, M/L decay and membrane decay × heat; copying × (2 − heat), because copying needs cool conditions where strands pair | `heatPeriod` 600 s / `heatAmp` 0.3 |
+| **Temperature** (`heat`) | multiplies the local temperature of every tile (below) | `heatPeriod` 600 s / `heatAmp` 0.3 |
 | **Wet/dry** (`dry`) | dry phase concentrates molecules: spontaneous polymerization, elongation and vesicle formation × dry | `wetPeriod` 300 s / `wetAmp` 0.5 |
+
+### Local temperature
+Every tile has its own temperature factor:
+
+**heat = cycle heat × (`coolBase` + `ventHeat` × plume × vent cycle + `sunHeat` × light × day)**
+
+- **plume:** warm water rising above each vent (wider than the vent, fading upward over about a third of the depth). Static map built at startup.
+- Defaults: open water `coolBase` 0.8, a vent core up to 0.8 + `ventHeat` 1.5 = 2.3, sunlit surface + `sunHeat` 0.3 by day.
+- **Where it acts:** chain breakage, M/L decay, membrane and internal decay (all × heat); copying × (2 − heat), so no copying above heat 2; duplex separation × heat^`meltExp`.
+- **Why:** currents carry chains through hot plumes, where paired strands separate, and back into cool water, where copying works. Each molecule gets its own hot–cool cycles, like thermal convection in real vent pores (Braun et al.).
+- View 8 (HEAT) shows it: blue = cool, red/yellow = hot. The inspector shows the tile's heat.
 
 ## 4. Entities
 
@@ -78,7 +89,7 @@ At most one of the "change" events (break or fray) happens to a chain per tick.
 | **Breakage** | A random bond breaks, giving two chains. Chance ∝ number of bonds; stronger in light (UV damage). Pieces shorter than 2 letters dissolve into N | `break` 0.002, `uvBreak` 1.0 |
 | **Fraying** | One end letter falls off and becomes N. This is a constant loss, while growth depends on M, so chains survive only in monomer-rich zones | `fray` 0.008 |
 | **Copying** (replicase only, not while paired) | See below | `copy` 5 |
-| **Separation** (paired chains) | A paired strand comes free with chance `melt` × heat^`meltExp` × (1 + `meltVent` × vent) per second: hot phases and vents separate duplexes, cool phases keep them | `melt` 0.05, `meltExp` 6, `meltVent` 4 |
+| **Separation** (paired chains) | A paired strand comes free with chance `melt` × heat^`meltExp` per second, heat = the tile's local temperature: hot vent plumes separate duplexes within a second, cool open water keeps them for minutes | `melt` 0.05, `meltExp` 6 |
 | **Synthesis** (synthase only) | One M becomes L | `synth` 1 |
 | **Movement** | Carried by the current, plus a random Brownian jiggle. Longer chains jiggle less (step ∝ √(2/length)). Optional sinking | `jiggle` 0.5, `sink` 0 |
 

@@ -143,7 +143,6 @@ void ChainParamsDefault(ChainParams *p) {
     p->complement = 1.0f;
     p->melt       = 0.05f;
     p->meltExp    = 6.0f;
-    p->meltVent   = 4.0f;
     p->tagLen     = 3.0f;
     p->tagMiss    = 0.05f;
     p->jiggle     = 0.5f;
@@ -622,6 +621,10 @@ static inline void ChainChem(ChainSys *cs, const ChemCtx *cx, uint32_t tick, int
     *pm = m;
 }
 
+/* heat^meltExp lookup: heat in [0, HEAT_LUT_MAX] */
+#define HEAT_LUT_N    1024
+#define HEAT_LUT_MAX  8.0f
+
 /* Stochastic integer amount for an expected value x >= 0 */
 static inline int32_t SRound(float x, Rng *r) {
     return x <= 0.0f ? 0 : StochRound(x, RngU32(r));
@@ -636,18 +639,22 @@ void ChainReact(ChainSys *cs, VesSys *vs, Env *e, uint32_t tick) {
     cx.tagLen = (int)p->tagLen;
     cx.tagMask = LenMask(cx.tagLen < 0 ? 0 : cx.tagLen);
     cx.rowBudget = (cs->capacity - cs->count) / FIELD_H;
-    cx.heat = e->cyc.heat;
-    cx.copyMul = EnvCopyFactor(e->cyc.heat);
+    cx.heat = 1.0f;      /* per tile below */
+    cx.copyMul = 1.0f;
     cx.conc = e->cyc.conc;
     cx.comp = p->complement >= 0.5f;
-    cx.melt = p->melt * powf(fmaxf(e->cyc.heat, 0.0f), p->meltExp) * dt;   /* once per tick */
+    cx.melt = p->melt * dt;
+    /* heat^meltExp lookup (rebuilt per tick: no powf per tile) */
+    float meltLut[HEAT_LUT_N + 1];
+    for (int i = 0; i <= HEAT_LUT_N; i++)
+        meltLut[i] = cx.melt * powf((float)i * (HEAT_LUT_MAX / HEAT_LUT_N), p->meltExp);
     const float day = e->cyc.day;
     const int vesBudget = (vs->capacity - vs->count) / FIELD_H;
     const int32_t formL = (int32_t)vp->formL, formLipid = (int32_t)vp->formLipid;
     const int32_t divLipid = (int32_t)(vp->divide * vp->formLipid);
     const int32_t burstLipid = (int32_t)(vp->burst * vp->formLipid);
-    const float decayM = e->p.reactions[RX_MONOMER_DECAY].rate * e->cyc.heat;
-    const float memDecay = vp->decay * e->cyc.heat;
+    const float decayM = e->p.reactions[RX_MONOMER_DECAY].rate;   /* × local heat */
+    const float memDecay = vp->decay;                             /* × local heat */
     const float formP = vp->formRate * e->cyc.conc * dt;
     /* Short chains leak through the membrane; per vesicle the rate and the length
        limit scale with its pM (24-bit threshold on a hash) */
@@ -670,7 +677,14 @@ void ChainReact(ChainSys *cs, VesSys *vs, Env *e, uint32_t tick) {
             int32_t n = N[c], m = M[c], l = L[c];
             float light = e->light[c] * day;   /* UV follows the day cycle */
             float ligF = -1.0f;   /* free group's ligase strength, lazy */
-            float meltP = cx.melt * (1.0f + p->meltVent * e->vent[c] * e->cyc.vent);
+            /* Local temperature: hot plumes separate duplexes, cool water copies */
+            const float heat = EnvHeat(e, c);
+            ChemCtx tcx = cx;
+            tcx.heat = heat;
+            tcx.copyMul = EnvCopyFactor(heat);
+            float hi = heat * (HEAT_LUT_N / HEAT_LUT_MAX);
+            int hk = hi < (float)HEAT_LUT_N ? (int)hi : HEAT_LUT_N;
+            float meltP = meltLut[hk];
 
             /* Vesicle formation: lipid self-assembles into a bubble where L is high */
             vs->formed[c] = 0;
@@ -718,7 +732,7 @@ void ChainReact(ChainSys *cs, VesSys *vs, Env *e, uint32_t tick) {
                     out++;
                     continue;
                 }
-                ChainChem(cs, &cx, tick, k, s, end, &m, &n, &l, light, 1.0f, meltP, &ligF, &births, &out, rs);
+                ChainChem(cs, &tcx, tick, k, s, end, &m, &n, &l, light, 1.0f, meltP, &ligF, &births, &out, rs);
             }
 
             /* Vesicles centred in this tile, and their chains */
@@ -749,8 +763,8 @@ void ChainReact(ChainSys *cs, VesSys *vs, Env *e, uint32_t tick) {
                 /* Membrane decays to tile N, faster when leaky (stability trade-off);
                    internal monomer decays to internal N */
                 float stab = costA + costB * (pN + pM + pL);
-                int32_t dl = SRound(memDecay * stab * dt * (float)lip, &r);
-                int32_t dm = SRound(decayM * dt * (float)vm, &r);
+                int32_t dl = SRound(memDecay * heat * stab * dt * (float)lip, &r);
+                int32_t dm = SRound(decayM * heat * dt * (float)vm, &r);
                 lip -= dl; n += dl;
                 vm -= dm; vn += dm;
                 /* Leak of short chains: longer and more often through leaky membranes */
@@ -785,7 +799,7 @@ void ChainReact(ChainSys *cs, VesSys *vs, Env *e, uint32_t tick) {
                     }
                 }
                 for (int k = gs; k < ge; k++) {
-                    ChainChem(cs, &cx, tick, k, gs, ge, &vm, &vn, &lip, light, vp->shield, meltP, &ligV, &births, &out, rs);
+                    ChainChem(cs, &tcx, tick, k, gs, ge, &vm, &vn, &lip, light, vp->shield, meltP, &ligV, &births, &out, rs);
                     uint32_t h = Hash32((uint32_t)k, tick, 53u);
                     bool div = vs->divides[sv] != 0;
                     bool lk = (h >> 8) < leakThresh;

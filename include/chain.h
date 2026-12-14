@@ -54,9 +54,9 @@ typedef struct {
     float stabilizer;     /* breakage multiplier with exact stabilizer */
     float complement;     /* 1 = copies are complementary strands that stay paired (duplex)
                              until heat separates them; 0 = direct copies, no pairing */
-    float melt;           /* duplex separation per strand per second at heat 1 */
+    float melt;           /* duplex separation per strand per second at local heat 1
+                             (local heat: warm vent plumes, sunlit surface, cool open water) */
     float meltExp;        /* temperature sensitivity: melt × heat^meltExp */
-    float meltVent;       /* extra melting at vents: × (1 + meltVent × vent) */
     float ligase;         /* repair strength s: a break in a group is sealed with chance
                              sL/(sL+1), L = ligases in the group (exact 1, one mismatch 0.5) */
     float tagLen;         /* template recognition: first N letters must match the replicase's own (0 = off) */

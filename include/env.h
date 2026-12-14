@@ -54,6 +54,10 @@ typedef struct {
     float       ventPeriod, ventAmp;      /* vent pulses: vent reactions */
     float       heatPeriod, heatAmp;      /* temperature: breakage and decay ×heat, copying ×(2-heat) */
     float       wetPeriod, wetAmp;        /* wet/dry: concentration ×; polymerization, growth, vesicle formation */
+    /* Local temperature: heat(tile) = cycle heat × (coolBase + ventHeat × plume + sunHeat × light × day) */
+    float       coolBase;                 /* temperature of open water far from vents */
+    float       ventHeat;                 /* extra heat at a vent (rising warm plume) */
+    float       sunHeat;                  /* surface warming by sunlight */
 } EnvParams;
 
 /* Current cycle factors (global, updated once per tick; all average ~1) */
@@ -75,6 +79,7 @@ typedef struct {
     /* Static maps (built once from the seed) */
     float   *light;      /* [FIELD_TILES] 0..1, surface-lit, fades with depth */
     float   *vent;       /* [FIELD_TILES] 0..1, vent source strength */
+    float   *plume;      /* [FIELD_TILES] 0..1, warm water rising above vents (heat map shape) */
     float   *faceE;      /* [FIELD_TILES] flow through east face, tiles/s at strength 1 */
     float   *faceS;      /* [FIELD_TILES] flow through south (lower) face */
     int      ventX[ENV_VENT_COUNT];
@@ -98,6 +103,12 @@ void EnvDestroy(Env *e);
 
 /* Update the cycle factors for this tick (call before the other phases). */
 void EnvCycleUpdate(Env *e, uint32_t tick);
+
+/* Local temperature factor of tile c this tick (1 = average) */
+static inline float EnvHeat(const Env *e, int c) {
+    return e->cyc.heat * (e->p.coolBase + e->p.ventHeat * e->plume[c] * e->cyc.vent
+                          + e->p.sunHeat * e->light[c] * e->cyc.day);
+}
 
 /* Copy-rate factor at temperature factor `heat`: copying needs cool, paired strands */
 static inline float EnvCopyFactor(float heat) { float f = 2.0f - heat; return f > 0.0f ? f : 0.0f; }

@@ -43,7 +43,7 @@ Prints the parameters, ms/tick per phase, the matter totals, chain statistics, t
 | Input | Action |
 |---|---|
 | SPACE | Pause / resume |
-| 1–7 | View: mix, nutrient, monomer, lipid, environment (light / vents / current speed), chains (white = plain, red = replicase, yellow = synthase, blue = stabilizer), vesicles |
+| 1–8 | View: mix, nutrient, monomer, lipid, environment (light / vents / current speed), chains (white = plain, red = replicase, yellow = synthase, blue = stabilizer, green = ligase), vesicles, heat (local temperature: blue cool → red hot) |
 | C | Current arrows |
 | Left click | Tool INSPECT (I): open the inspector for a tile; zoomed in ≥ 5×: select a chain. Tool SEED (S): inject the seed sequence (optionally wrapped in a new vesicle = protocell) |
 | ESC | Close the inspector |

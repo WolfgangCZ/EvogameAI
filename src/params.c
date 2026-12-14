@@ -22,6 +22,9 @@ static const ParamDef s_params[] = {
     P("heatAmp",    "Heat amp",   PG_CYCLES, env.p.heatAmp,    0.0f, 1.0f,    0),
     P("wetPeriod",  "Dry len s",  PG_CYCLES, env.p.wetPeriod,  0.0f, 3600.0f, 0),
     P("wetAmp",     "Dry amp",    PG_CYCLES, env.p.wetAmp,     0.0f, 1.0f,    0),
+    P("coolBase",   "Cool water", PG_CYCLES, env.p.coolBase,   0.0f, 2.0f,    0),
+    P("ventHeat",   "Vent heat",  PG_CYCLES, env.p.ventHeat,   0.0f, 5.0f,    0),
+    P("sunHeat",    "Sun heat",   PG_CYCLES, env.p.sunHeat,    0.0f, 2.0f,    0),
 
     P("rxLight",    "Light N>M",  PG_REACTIONS, env.p.reactions[RX_LIGHT_ACTIVATION].rate, 0.0f, 0.5f,  0),
     P("rxVentM",    "Vent N>M",   PG_REACTIONS, env.p.reactions[RX_VENT_MONOMER].rate,     0.0f, 3.0f,  0),
@@ -45,7 +48,6 @@ static const ParamDef s_params[] = {
     P("complement", "Complement", PG_CHAIN_COPY, chains.p.complement, 0.0f, 1.0f,  PARAM_INT),
     P("melt",       "Melt /s",    PG_CHAIN_COPY, chains.p.melt,      1e-4f, 10.0f, PARAM_LOG),
     P("meltExp",    "Melt heat^", PG_CHAIN_COPY, chains.p.meltExp,   0.0f,  20.0f, 0),
-    P("meltVent",   "Melt vent",  PG_CHAIN_COPY, chains.p.meltVent,  0.0f,  50.0f, 0),
     P("mutation",   "Mutation",   PG_CHAIN_COPY, chains.p.mutation,  1e-4f, 0.3f,  PARAM_LOG),
     P("tagLen",     "Tag len",    PG_CHAIN_COPY, chains.p.tagLen,    0.0f,  6.0f,  PARAM_INT),
     P("tagMiss",    "Tag miss",   PG_CHAIN_COPY, chains.p.tagMiss,   1e-3f, 1.0f,  PARAM_LOG),

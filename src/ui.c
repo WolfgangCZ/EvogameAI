@@ -444,7 +444,7 @@ void UIDraw(Simulation *s, SimSettings *st, UiState *ui, const PerfStats *perf) 
     GuiCheckBox((Rectangle){ (float)(px + 165), (float)py, 12, 12 }, "Currents[C]", &st->showCurrents);
     py += 18;
     float tw = (float)(panelW - 16 - (VIEW_COUNT - 1) * 2) / VIEW_COUNT;
-    GuiToggleGroup((Rectangle){ (float)px, (float)py, tw, 18.0f }, "MIX;N;M;L;ENV;CHN;VES", &st->viewMode);
+    GuiToggleGroup((Rectangle){ (float)px, (float)py, tw, 18.0f }, "MIX;N;M;L;ENV;CHN;VES;HEAT", &st->viewMode);
     py += 22;
     {
         Lay hl = { px, py, panelX, panelW, 0, GetScreenHeight(), st };

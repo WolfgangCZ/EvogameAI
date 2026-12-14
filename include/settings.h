@@ -11,6 +11,7 @@ typedef enum {
     VIEW_ENVIRONMENT,     /* light, vents, current speed */
     VIEW_CHAINS,          /* chain density colored by ability */
     VIEW_VESICLES,        /* vesicles colored by contents */
+    VIEW_HEAT,            /* local temperature: blue cool → red hot */
     VIEW_COUNT
 } ViewMode;
 

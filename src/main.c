@@ -211,7 +211,7 @@ int main(int argc, char **argv) {
                 } else {
                     DrawText("Rendering off  [R]", vpW / 2 - 90, vpH / 2 - 10, 20, GRAY);
                 }
-                DrawText(TextFormat("1-7 view  C currents  T turbo  R render  wheel zoom  right-drag pan  "
+                DrawText(TextFormat("1-8 view  C currents  T turbo  R render  wheel zoom  right-drag pan  "
                                     "left click: %s [I/S]  zoom %.1fx",
                                     settings.tool == TOOL_SEED ? "SEED" : "inspect", camera.zoom),
                          8, vpH - 18, 10, (Color){ 150, 160, 170, 200 });

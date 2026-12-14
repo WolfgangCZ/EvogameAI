@@ -242,8 +242,8 @@ void InspectorDraw(Inspector *in, const Simulation *s) {
 
     DrawText(TextFormat("Tile: N %d  M %d  L %d", e->field[FIELD_N][c], e->field[FIELD_M][c], e->field[FIELD_L][c]),
              px, py, 10, txt); py += INSP_ROW_H;
-    DrawText(TextFormat("light %.2f   vent %.2f   current (%+.2f, %+.2f)/s",
-                        e->light[c] * e->p.lightIntensity, e->vent[c] * e->p.ventIntensity, u, vv),
+    DrawText(TextFormat("light %.2f  vent %.2f  heat %.2f  current (%+.2f, %+.2f)/s",
+                        e->light[c] * e->p.lightIntensity, e->vent[c] * e->p.ventIntensity, EnvHeat(e, c), u, vv),
              px, py, 10, dim); py += INSP_ROW_H + 2;
 
     /* Build the list */

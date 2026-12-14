@@ -118,6 +118,14 @@ static void FillPixels(Renderer *r, const Simulation *s, int mode, float nightSh
                 }
                 px = (Color){ U8(R), U8(G), U8(B), 255 };
             } break;
+            case VIEW_HEAT: {
+                /* 0.5 → deep blue, 1 → grey-violet, 2+ → red/yellow */
+                float h = EnvHeat(e, c);
+                float t = fminf(fmaxf((h - 0.5f) / 1.5f, 0.0f), 1.0f);
+                float hot = fmaxf(h - 2.0f, 0.0f);
+                px = (Color){ U8(30 + 225 * t), U8(40 + 60 * t * (1.0f - t) * 2.0f + 120 * fminf(hot, 1.0f)),
+                              U8(200 * (1.0f - t) + 30), 255 };
+            } break;
             default: {  /* composite */
                 float tn = Norm(n, inv[FIELD_N]), tm = Norm(m, inv[FIELD_M]), tl = Norm(l, inv[FIELD_L]);
                 float sl = sqrtf(lt);

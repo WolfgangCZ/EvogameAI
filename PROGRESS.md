@@ -293,6 +293,18 @@ Ligase helps (synthase protocells 3× the control) but is itself lost: its benef
 
 Complementary copying makes replication two-step and slower, strongly couples it to the temperature cycle, cuts the parasite share and the free-chain explosion (2× faster sim), but spontaneous emergence did not happen within 20 min.
 
+### Step 3f — Local temperature
+- Static plume map (warm water rising above vents) → heat(tile) = cycle × (coolBase 0.8 + ventHeat 1.5 × plume + sunHeat 0.3 × light × day); drives melting (heat^6 via a per-tick LUT, no powf per tile), copying × (2 − heat), breakage and decay. Replaces `meltVent`. View 8 HEAT, heat in inspector
+- Perf: 2.55 ms/tick spontaneous (6 threads), unchanged. Determinism 1 vs 20 bit-identical; conservation OK
+
+| 20 min, no seeding | complement on | complement off |
+|---|---|---|
+| seed 1: exact replicases at 1200 s | 0 | 351 (copies/s rep 36) |
+| seed 2 | 0 | 65 (ignited ~1000 s) |
+
+100 protocells, complement on: similar to 3e (oscillating with the global heat cycle; 206 vesicles with exact replicase at 1200 s).
+**Finding:** local heat alone does not let complementary replicators ignite: open water is cool (heat 0.8 → duplexes last ~1–3 min) and a lone replicase needs two copy rounds while it breaks within ~1 min.
+
 ## Planned mechanisms (order agreed)
 1. ✅ **Environmental cycles**: day/night, temperature, wet/dry phases modulating rates
 2. ✅ **Complementary copying**: copies are complementary strands (A↔B, C↔D), duplexes need heat to separate; minus strands inactive

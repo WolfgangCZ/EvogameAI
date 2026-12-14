@@ -41,6 +41,9 @@ void EnvParamsDefault(EnvParams *p) {
     p->ventPeriod = 900.0f;  p->ventAmp = 0.5f;
     p->heatPeriod = 600.0f;  p->heatAmp = 0.3f;
     p->wetPeriod  = 300.0f;  p->wetAmp  = 0.5f;
+    p->coolBase   = 0.8f;
+    p->ventHeat   = 1.5f;
+    p->sunHeat    = 0.3f;
 }
 
 static float CycleFactor(float period, float amp, double t) {
@@ -97,6 +100,25 @@ static void BuildVents(Env *e, Rng *rng) {
                 float dy = (float)(FIELD_H - 1 - y);
                 float s  = expf(-((float)(dx * dx) + dy * dy) / (2.0f * r2));
                 float *c = &e->vent[y * FIELD_W + x];
+                if (s > *c) *c = s;
+            }
+        }
+    }
+}
+
+/* Warm water rising above each vent: Gaussian across (wider than the vent),
+   exponential decay upward. Static shape of the local temperature map. */
+static void BuildPlume(Env *e) {
+    const float w = ENV_VENT_RADIUS * 2.5f, rise = (float)FIELD_H * 0.35f;
+    const int reach = (int)(w * 3.0f);
+    memset(e->plume, 0, sizeof(float) * FIELD_TILES);
+    for (int v = 0; v < ENV_VENT_COUNT; v++) {
+        for (int y = 0; y < FIELD_H; y++) {
+            float up = expf(-(float)(FIELD_H - 1 - y) / rise);
+            for (int dx = -reach; dx <= reach; dx++) {
+                int x = ((e->ventX[v] + dx) % FIELD_W + FIELD_W) % FIELD_W;
+                float s = up * expf(-(float)(dx * dx) / (2.0f * w * w));
+                float *c = &e->plume[y * FIELD_W + x];
                 if (s > *c) *c = s;
             }
         }
@@ -170,10 +192,11 @@ bool EnvCreate(Env *e, uint64_t seed) {
     }
     e->light    = malloc(sizeof(float) * FIELD_TILES);
     e->vent     = malloc(sizeof(float) * FIELD_TILES);
+    e->plume    = malloc(sizeof(float) * FIELD_TILES);
     e->faceE    = malloc(sizeof(float) * FIELD_TILES);
     e->faceS    = malloc(sizeof(float) * FIELD_TILES);
     e->rowStats = malloc(sizeof(int64_t) * FIELD_H * STATS_STRIDE);
-    ok = ok && e->light && e->vent && e->faceE && e->faceS && e->rowStats;
+    ok = ok && e->light && e->vent && e->plume && e->faceE && e->faceS && e->rowStats;
     if (!ok) {
         EnvDestroy(e);
         return false;
@@ -183,6 +206,7 @@ bool EnvCreate(Env *e, uint64_t seed) {
     RngSeed(&rng, seed);
     BuildLight(e, &rng);
     BuildVents(e, &rng);
+    BuildPlume(e);
     BuildCurrents(e, &rng);
 
     for (int c = 0; c < FIELD_TILES; c++) {
@@ -198,7 +222,7 @@ void EnvDestroy(Env *e) {
     if (!e) return;
     for (int f = 0; f < FIELD_COUNT; f++) free(e->field[f]);
     for (int d = 0; d < 4; d++) free(e->out[d]);
-    free(e->light); free(e->vent); free(e->faceE); free(e->faceS); free(e->rowStats);
+    free(e->light); free(e->vent); free(e->plume); free(e->faceE); free(e->faceS); free(e->rowStats);
     memset(e, 0, sizeof(*e));
 }
 
@@ -285,7 +309,7 @@ void EnvReact(Env *e, uint32_t tick) {
         const EnvReaction *rx = &e->p.reactions[r];
         float m = rx->source == RATE_LIGHT ? e->p.lightIntensity * e->cyc.day
                 : rx->source == RATE_VENT  ? e->p.ventIntensity * e->cyc.vent : 1.0f;
-        if (rx->energy < 0) m *= e->cyc.heat;   /* decay (hydrolysis) is faster when hot */
+        /* decay (energy < 0) is scaled per tile by the local temperature below */
         perTick[r] = rx->rate * m * FIXED_DT;
     }
     int y;
@@ -299,12 +323,14 @@ void EnvReact(Env *e, uint32_t tick) {
             int c = y * FIELD_W + x;
             int32_t v[FIELD_COUNT];
             for (int f = 0; f < FIELD_COUNT; f++) v[f] = e->field[f][c];
+            const float heat = EnvHeat(e, c);   /* hydrolysis is faster where hot */
 
             for (int r = 0; r < RX_COUNT; r++) {
                 const EnvReaction *rx = &e->p.reactions[r];
                 float p = perTick[r];
                 if (rx->source == RATE_LIGHT)     p *= e->light[c];
                 else if (rx->source == RATE_VENT) p *= e->vent[c];
+                if (rx->energy < 0) p *= heat;
                 if (p <= 0.0f || v[rx->from] <= 0) continue;
                 if (p > 1.0f) p = 1.0f;
                 int32_t amt = StochRound((float)v[rx->from] * p,
