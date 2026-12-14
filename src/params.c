@@ -14,6 +14,15 @@ static const ParamDef s_params[] = {
     P("vents",      "Vents",      PG_ENVIRONMENT, env.p.ventIntensity,   0.0f, 3.0f,  0),
     P("current",    "Current",    PG_ENVIRONMENT, env.p.currentStrength, 0.0f, 10.0f, 0),
 
+    P("dayPeriod",  "Day len s",  PG_CYCLES, env.p.dayPeriod,  0.0f, 3600.0f, 0),
+    P("dayAmp",     "Day amp",    PG_CYCLES, env.p.dayAmp,     0.0f, 3.0f,    0),
+    P("ventPeriod", "Vent len s", PG_CYCLES, env.p.ventPeriod, 0.0f, 3600.0f, 0),
+    P("ventAmp",    "Vent amp",   PG_CYCLES, env.p.ventAmp,    0.0f, 3.0f,    0),
+    P("heatPeriod", "Heat len s", PG_CYCLES, env.p.heatPeriod, 0.0f, 3600.0f, 0),
+    P("heatAmp",    "Heat amp",   PG_CYCLES, env.p.heatAmp,    0.0f, 1.0f,    0),
+    P("wetPeriod",  "Dry len s",  PG_CYCLES, env.p.wetPeriod,  0.0f, 3600.0f, 0),
+    P("wetAmp",     "Dry amp",    PG_CYCLES, env.p.wetAmp,     0.0f, 1.0f,    0),
+
     P("rxLight",    "Light N>M",  PG_REACTIONS, env.p.reactions[RX_LIGHT_ACTIVATION].rate, 0.0f, 0.5f,  0),
     P("rxVentM",    "Vent N>M",   PG_REACTIONS, env.p.reactions[RX_VENT_MONOMER].rate,     0.0f, 3.0f,  0),
     P("rxVentL",    "Vent N>L",   PG_REACTIONS, env.p.reactions[RX_VENT_LIPID].rate,       0.0f, 1.0f,  0),
@@ -72,7 +81,7 @@ const ParamDef *ParamGet(int i) {
 
 const char *ParamGroupName(ParamGroup g) {
     static const char *n[PG_COUNT] = {
-        "Environment", "Reactions", "Diffusion", "Chain lifetime", "Replication", "Chain other", "Vesicles"
+        "Environment", "Reactions", "Diffusion", "Chain lifetime", "Replication", "Chain other", "Vesicles", "Cycles"
     };
     return (g >= 0 && g < PG_COUNT) ? n[g] : "?";
 }

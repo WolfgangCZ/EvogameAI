@@ -38,6 +38,16 @@ Energy is never stored as its own number. It is **the activated matter (M and L)
 
 So energy flows from light and vents into activated matter and then out as decay. The system settles where inflow equals outflow, which in the default run is roughly N 79 % / M 19 % / L 1 %. Chains also return matter to N when they break up or fray.
 
+### Environmental cycles
+Four global rhythms; each is a factor = max(0, 1 + amp · sin(2π t / period)), so it averages about 1 (period 0 or amp 0 = off). Shown in the panel header (DAY/NIGHT), in the WORLD tab (Cycles section with sliders and a chart), and the field views darken at night and dim with weak vents.
+
+| Cycle | Acts on | Default period / amp |
+|---|---|---|
+| **Day/night** (`day`) | light N → M and UV breakage of chains (at amp 1: dark at night, double at noon) | `dayPeriod` 120 s / `dayAmp` 1 |
+| **Vent pulses** (`vent`) | vent N → M and N → L | `ventPeriod` 900 s / `ventAmp` 0.5 |
+| **Temperature** (`heat`) | hot: chain breakage, M/L decay and membrane decay × heat; copying × (2 − heat), because copying needs cool conditions where strands pair | `heatPeriod` 600 s / `heatAmp` 0.3 |
+| **Wet/dry** (`dry`) | dry phase concentrates molecules: spontaneous polymerization, elongation and vesicle formation × dry | `wetPeriod` 300 s / `wetAmp` 0.5 |
+
 ## 4. Entities
 
 ### Chains

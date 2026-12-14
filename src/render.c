@@ -41,6 +41,7 @@ static void FillPixels(Renderer *r, const Simulation *s, int mode) {
     for (int f = 0; f < FIELD_COUNT; f++) inv[f] = 1.0f / fmaxf(r->fieldMax[f], 1.0f);
 
     int32_t rowMax[FIELD_H][FIELD_COUNT];
+    const float dayView = fminf(e->cyc.day, 1.0f), ventView = fminf(e->cyc.vent, 1.0f);
     int y;
 
 #pragma omp parallel for schedule(static)
@@ -53,7 +54,7 @@ static void FillPixels(Renderer *r, const Simulation *s, int mode) {
             if (m > mx[FIELD_M]) mx[FIELD_M] = m;
             if (l > mx[FIELD_L]) mx[FIELD_L] = l;
 
-            float lt = e->light[c], vt = e->vent[c];
+            float lt = e->light[c] * dayView, vt = e->vent[c] * ventView;   /* cycles darken/brighten */
             int   cs0 = cs->tileStart[c], ncs = cs->tileStart[c + 1] - cs0;
             int   vs0 = vs->tileStart[c], nvs = vs->tileStart[c + 1] - vs0;
             Color px;

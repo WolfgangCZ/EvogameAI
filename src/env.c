@@ -37,6 +37,27 @@ void EnvParamsDefault(EnvParams *p) {
         { "Decay L>N",   FIELD_L, FIELD_N, RATE_CONST, -1, 0.005f, 0.05f },
     };
     memcpy(p->reactions, rx, sizeof(rx));
+    p->dayPeriod  = 120.0f;  p->dayAmp  = 1.0f;
+    p->ventPeriod = 900.0f;  p->ventAmp = 0.5f;
+    p->heatPeriod = 600.0f;  p->heatAmp = 0.3f;
+    p->wetPeriod  = 300.0f;  p->wetAmp  = 0.5f;
+}
+
+static float CycleFactor(float period, float amp, double t) {
+    if (period <= 0.0f || amp == 0.0f) return 1.0f;
+    double ph = t / (double)period;
+    ph -= (double)(long long)ph;                 /* keep the sinf argument small */
+    float f = 1.0f + amp * sinf(6.2831853f * (float)ph);
+    return f > 0.0f ? f : 0.0f;
+}
+
+void EnvCycleUpdate(Env *e, uint32_t tick) {
+    double t = (double)tick * FIXED_DT;
+    const EnvParams *p = &e->p;
+    e->cyc.day  = CycleFactor(p->dayPeriod,  p->dayAmp,  t);
+    e->cyc.vent = CycleFactor(p->ventPeriod, p->ventAmp, t);
+    e->cyc.heat = CycleFactor(p->heatPeriod, p->heatAmp, t);
+    e->cyc.conc = CycleFactor(p->wetPeriod,  p->wetAmp,  t);
 }
 
 const char *FieldName(FieldId f) {
@@ -136,6 +157,7 @@ bool EnvCreate(Env *e, uint64_t seed) {
     assert(e != NULL);
     memset(e, 0, sizeof(*e));
     EnvParamsDefault(&e->p);
+    EnvCycleUpdate(e, 0);
 
     bool ok = true;
     for (int f = 0; f < FIELD_COUNT; f++) {
@@ -261,8 +283,9 @@ void EnvReact(Env *e, uint32_t tick) {
     float perTick[RX_COUNT];
     for (int r = 0; r < RX_COUNT; r++) {
         const EnvReaction *rx = &e->p.reactions[r];
-        float m = rx->source == RATE_LIGHT ? e->p.lightIntensity
-                : rx->source == RATE_VENT  ? e->p.ventIntensity : 1.0f;
+        float m = rx->source == RATE_LIGHT ? e->p.lightIntensity * e->cyc.day
+                : rx->source == RATE_VENT  ? e->p.ventIntensity * e->cyc.vent : 1.0f;
+        if (rx->energy < 0) m *= e->cyc.heat;   /* decay (hydrolysis) is faster when hot */
         perTick[r] = rx->rate * m * FIXED_DT;
     }
     int y;

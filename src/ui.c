@@ -130,6 +130,16 @@ static void WorldTab(Lay *L, Simulation *s) {
     if (Section(L, 0, ParamGroupName(PG_ENVIRONMENT))) GroupSliders(L, s, PG_ENVIRONMENT);
     if (Section(L, 1, ParamGroupName(PG_REACTIONS)))   GroupSliders(L, s, PG_REACTIONS);
     if (Section(L, 2, ParamGroupName(PG_DIFFUSION)))   GroupSliders(L, s, PG_DIFFUSION);
+    if (Section(L, 15, ParamGroupName(PG_CYCLES))) {
+        const EnvCycle *cy = &s->env.cyc;
+        Text(L, TextFormat("now: day %.2f  vent %.2f  heat %.2f  dry %.2f", cy->day, cy->vent, cy->heat, cy->conc),
+             10, (Color){ 170, 190, 210, 255 }, 13);
+        Text(L, "factor = 1 + amp*sin(2pi t/len); len 0 = off", 10, GRAY, 13);
+        GroupSliders(L, s, PG_CYCLES);
+        int sCy[] = { HS_CYC_DAY, HS_CYC_VENT, HS_CYC_HEAT, HS_CYC_CONC };
+        Color cCy[] = { { 255, 230, 120, 255 }, { 255, 140, 60, 255 }, { 255, 80, 80, 255 }, { 120, 180, 255, 255 } };
+        Chart(L, &s->history, sCy, cCy, 4, "Day (yellow) / vent (orange) / heat (red) / dry (blue)");
+    }
     if (Section(L, 3, "Charts")) {
         const History *h = &s->history;
         int sF[] = { HS_NUTRIENT, HS_MONOMER, HS_LIPID }, sM[] = { HS_MONOMER }, sL[] = { HS_LIPID };
@@ -391,6 +401,10 @@ void UIDraw(Simulation *s, SimSettings *st, UiState *ui, const PerfStats *perf) 
     double total = (double)e->initialMatter;
     DrawText(TextFormat("Tick %lld   t=%.0fs   FPS %d", s->tick, s->tick * FIXED_DT, GetFPS()),
              px, py, 11, LIGHTGRAY); py += lineH;
+    DrawText(TextFormat("%s  day %.2f  vent %.2f  heat %.2f  dry %.2f", e->cyc.day < 0.3f ? "NIGHT" : "DAY  ",
+                        e->cyc.day, e->cyc.vent, e->cyc.heat, e->cyc.conc),
+             px, py, 11, e->cyc.day < 0.3f ? (Color){ 140, 150, 220, 255 } : (Color){ 255, 230, 140, 255 });
+    py += lineH;
     DrawText(TextFormat("N %4.1f%%  M %4.1f%%  L %4.1f%%  chains %4.2f%%",
                         100.0 * e->total[FIELD_N] / total, 100.0 * e->total[FIELD_M] / total,
                         100.0 * e->total[FIELD_L] / total, 100.0 * s->chains.letters / total),

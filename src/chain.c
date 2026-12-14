@@ -445,6 +445,9 @@ typedef struct {
     int      tagLen;
     uint64_t tagMask;
     int      rowBudget;
+    float    heat;       /* temperature cycle: breakage × heat */
+    float    copyMul;    /* copying × (2 - heat) */
+    float    conc;       /* wet/dry cycle: elongation × conc */
 } ChemCtx;
 
 /* Ligase strength of a group: exact motif 1, one mismatch 0.5 */
@@ -476,7 +479,7 @@ static inline void ChainChem(ChainSys *cs, const ChemCtx *cx, uint32_t tick, int
     cs->childLen[k] = 0;
 
     /* Breakage (hydrolysis, UV): splits at a random bond */
-    float pb = p->breakRate * breakMul * dt * (float)(len - 1) * (1.0f + p->lightBreak * light);
+    float pb = p->breakRate * breakMul * cx->heat * dt * (float)(len - 1) * (1.0f + p->lightBreak * light);
     uint32_t qs = ABIL_Q(abil, ABIL_STABILIZER);
     if (qs) pb *= qs == 2 ? p->stabilizer : 0.5f * (1.0f + p->stabilizer);
     if (RngFloat(&r) < pb) {
@@ -535,7 +538,7 @@ static inline void ChainChem(ChainSys *cs, const ChemCtx *cx, uint32_t tick, int
     (*out)++;   /* survives */
 
     /* Elongation: picks up a random letter from local monomer */
-    if (len < CHAIN_MAX_LEN && m > 0 && RngFloat(&r) < p->elongRate * dt * (float)m) {
+    if (len < CHAIN_MAX_LEN && m > 0 && RngFloat(&r) < p->elongRate * cx->conc * dt * (float)m) {
         seq |= (uint64_t)(RngU32(&r) & 3u) << (2 * len);
         len++;
         m--;
@@ -556,7 +559,7 @@ static inline void ChainChem(ChainSys *cs, const ChemCtx *cx, uint32_t tick, int
     if (qr) {
         int t  = gs + RngInt(&r, 0, ge - gs - 1);
         int tl = b->len[t];
-        float pc = p->copyRate * dt * (qr == 2 ? 1.0f : 0.5f) / (float)tl;
+        float pc = p->copyRate * cx->copyMul * dt * (qr == 2 ? 1.0f : 0.5f) / (float)tl;
         if (t == k) pc *= p->selfCopy;
         else if (cx->tagLen > 0 && (tl < cx->tagLen || ((b->seq[t] ^ seq) & cx->tagMask))) pc *= p->tagMiss;
         if (m >= tl && RngFloat(&r) < pc) {
@@ -598,11 +601,17 @@ void ChainReact(ChainSys *cs, VesSys *vs, Env *e, uint32_t tick) {
     cx.tagLen = (int)p->tagLen;
     cx.tagMask = LenMask(cx.tagLen < 0 ? 0 : cx.tagLen);
     cx.rowBudget = (cs->capacity - cs->count) / FIELD_H;
+    cx.heat = e->cyc.heat;
+    cx.copyMul = EnvCopyFactor(e->cyc.heat);
+    cx.conc = e->cyc.conc;
+    const float day = e->cyc.day;
     const int vesBudget = (vs->capacity - vs->count) / FIELD_H;
     const int32_t formL = (int32_t)vp->formL, formLipid = (int32_t)vp->formLipid;
     const int32_t divLipid = (int32_t)(vp->divide * vp->formLipid);
     const int32_t burstLipid = (int32_t)(vp->burst * vp->formLipid);
-    const float decayM = e->p.reactions[RX_MONOMER_DECAY].rate;
+    const float decayM = e->p.reactions[RX_MONOMER_DECAY].rate * e->cyc.heat;
+    const float memDecay = vp->decay * e->cyc.heat;
+    const float formP = vp->formRate * e->cyc.conc * dt;
     /* Short chains leak through the membrane; per vesicle the rate and the length
        limit scale with its pM (24-bit threshold on a hash) */
     const float leakDt = vp->leak * dt;
@@ -622,14 +631,14 @@ void ChainReact(ChainSys *cs, VesSys *vs, Env *e, uint32_t tick) {
             int c = y * FIELD_W + x;
             int s = cs->sortStart[c], end = cs->sortStart[c + 1];
             int32_t n = N[c], m = M[c], l = L[c];
-            float light = e->light[c];
+            float light = e->light[c] * day;   /* UV follows the day cycle */
             float ligF = -1.0f;   /* free group's ligase strength, lazy */
 
             /* Vesicle formation: lipid self-assembles into a bubble where L is high */
             vs->formed[c] = 0;
             if (formLipid > 0 && l >= formL && l >= formLipid) {
                 uint32_t h = Hash32((uint32_t)c, tick, 43u);
-                if ((float)(h >> 8) * (1.0f / 16777216.0f) < vp->formRate * dt) {
+                if ((float)(h >> 8) * (1.0f / 16777216.0f) < formP) {
                     if (vBirths < vesBudget) {
                         l -= formLipid;
                         vs->formed[c] = 1;
@@ -645,7 +654,7 @@ void ChainReact(ChainSys *cs, VesSys *vs, Env *e, uint32_t tick) {
             cs->dimer[c] = 0;
             if (m >= 2) {
                 uint32_t h = Hash32((uint32_t)c, tick, 11u);
-                float pd = p->polyRate * dt * (float)m * (float)m;
+                float pd = p->polyRate * cx.conc * dt * (float)m * (float)m;
                 if ((float)(h >> 8) * (1.0f / 16777216.0f) < pd) {
                     if (births < cx.rowBudget) {
                         m -= 2;
@@ -702,7 +711,7 @@ void ChainReact(ChainSys *cs, VesSys *vs, Env *e, uint32_t tick) {
                 /* Membrane decays to tile N, faster when leaky (stability trade-off);
                    internal monomer decays to internal N */
                 float stab = costA + costB * (pN + pM + pL);
-                int32_t dl = SRound(vp->decay * stab * dt * (float)lip, &r);
+                int32_t dl = SRound(memDecay * stab * dt * (float)lip, &r);
                 int32_t dm = SRound(decayM * dt * (float)vm, &r);
                 lip -= dl; n += dl;
                 vm -= dm; vn += dm;

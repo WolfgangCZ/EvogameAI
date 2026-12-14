@@ -272,6 +272,13 @@ Matter conservation OK in all runs.
 
 Ligase helps (synthase protocells 3× the control) but is itself lost: its benefit goes to the whole group (a public good), so mutants without it free-ride.
 
+### Step 3d — Environmental cycles
+- Global factors once per tick: day/night (light, UV), vent pulses, temperature (breakage/decay × heat, copying × (2 − heat)), wet/dry (polymerization, growth, vesicle formation); each 1 + amp·sin, mean ≈ 1
+- Panel header DAY/NIGHT line, WORLD › Cycles section (sliders, chart), field views darken at night
+- Determinism 1 vs 20 threads bit-identical; conservation OK
+- Spontaneous soup, 20 min (no seeding): cycles **on** → 318 vesicles with exact replicase emerged by themselves at 1200 s (18k enclosed chains); cycles **off** → none (single seed, to be confirmed)
+- Protocell runs with/without cycles: pending
+
 ## Planned mechanisms (order agreed)
 1. **Environmental cycles**: day/night, temperature, wet/dry phases modulating rates
 2. **Complementary copying**: copies are complementary strands (A↔B, C↔D), duplexes need heat to separate; minus strands inactive

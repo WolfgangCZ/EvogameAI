@@ -49,11 +49,25 @@ typedef struct {
     float       currentStrength;          /* max current speed, tiles per second */
     float       diffusion[FIELD_COUNT];   /* fraction sent to each neighbor per second */
     EnvReaction reactions[RX_COUNT];
+    /* Environmental cycles: factor = max(0, 1 + amp·sin(2π t / period)); period 0 = off */
+    float       dayPeriod, dayAmp;        /* day/night: light reactions, UV breakage */
+    float       ventPeriod, ventAmp;      /* vent pulses: vent reactions */
+    float       heatPeriod, heatAmp;      /* temperature: breakage and decay ×heat, copying ×(2-heat) */
+    float       wetPeriod, wetAmp;        /* wet/dry: concentration ×; polymerization, growth, vesicle formation */
 } EnvParams;
+
+/* Current cycle factors (global, updated once per tick; all average ~1) */
+typedef struct {
+    float day;    /* light multiplier */
+    float vent;   /* vent multiplier */
+    float heat;   /* temperature: > 1 hot (breakage, decay), < 1 cool (copying) */
+    float conc;   /* concentration: > 1 dry phase (polymerization, formation) */
+} EnvCycle;
 
 /* Environment state: fields, static maps, transport scratch, statistics */
 typedef struct {
     EnvParams p;
+    EnvCycle  cyc;                 /* this tick's cycle factors */
 
     int32_t *field[FIELD_COUNT];   /* [FIELD_TILES] matter amounts */
     int32_t *out[4];               /* transport scratch: amount sent E, W, N, S */
@@ -81,6 +95,12 @@ bool EnvCreate(Env *e, uint64_t seed);
 
 /* Free all memory. Safe on a zeroed Env. */
 void EnvDestroy(Env *e);
+
+/* Update the cycle factors for this tick (call before the other phases). */
+void EnvCycleUpdate(Env *e, uint32_t tick);
+
+/* Copy-rate factor at temperature factor `heat`: copying needs cool, paired strands */
+static inline float EnvCopyFactor(float heat) { float f = 2.0f - heat; return f > 0.0f ? f : 0.0f; }
 
 /* Diffusion + currents for every field. Exactly conserves matter. Parallel. */
 void EnvTransport(Env *e, uint32_t tick);

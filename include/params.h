@@ -18,6 +18,7 @@ typedef enum {
     PG_CHAIN_COPY,        /* replication */
     PG_CHAIN_OTHER,       /* synthase, movement */
     PG_VESICLE,           /* formation, membrane, division */
+    PG_CYCLES,            /* day/night, vent pulses, temperature, wet/dry */
     PG_COUNT
 } ParamGroup;
 

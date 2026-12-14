@@ -45,6 +45,10 @@ typedef enum {
     HS_VES_PN,             /* mean membrane permeability pN / pM / pL */
     HS_VES_PM,
     HS_VES_PL,
+    HS_CYC_DAY,            /* cycle factors */
+    HS_CYC_VENT,
+    HS_CYC_HEAT,
+    HS_CYC_CONC,
     HS_COUNT
 } HistorySeries;
 

@@ -43,6 +43,7 @@ void SimStep(Simulation *s) {
     VesSys *vs = &s->ves;
     double t0 = TimerNow(), t1;
 
+    EnvCycleUpdate(e, tick);
     EnvTransport(e, tick);        PHASE_END(PHASE_TRANSPORT);
     EnvReact(e, tick);            PHASE_END(PHASE_REACT);
     VesMove(vs, e, tick);
@@ -88,6 +89,10 @@ void SimStep(Simulation *s) {
         v[HS_VES_PN]     = vs->avgP[0];
         v[HS_VES_PM]     = vs->avgP[1];
         v[HS_VES_PL]     = vs->avgP[2];
+        v[HS_CYC_DAY]    = e->cyc.day;
+        v[HS_CYC_VENT]   = e->cyc.vent;
+        v[HS_CYC_HEAT]   = e->cyc.heat;
+        v[HS_CYC_CONC]   = e->cyc.conc;
         HistoryRecord(&s->history, v, HS_COUNT);
     }
 
