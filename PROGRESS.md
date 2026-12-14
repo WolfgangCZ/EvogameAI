@@ -311,6 +311,7 @@ Complementary copying makes replication two-step and slower, strongly couples it
 - Makefile: MinGW generator on Windows, Debug in `build-debug/`.
 - Verified: GCC 16.2 (WinLibs, via winget) + Ninja, Release build OK, no warnings in project sources, exe imports only system DLLs, `--bench --warmup 50`: 2.97 ms/tick, 16 threads, matter conservation OK.
 - User test: `build.ps1 -Run` with latest code (incl. local temperature) works; short bench 2.56 ms/tick, conservation OK.
+- Equilibrium bench (GCC, 16 threads, `--warmup 30000`, sim 517 s, 35k chains, 3.1k vesicles): 3.33 ms/tick; transport 1.56 (47%), ch.sort 0.36, react 0.35, ch.react 0.35. Not comparable to earlier MSVC numbers (other machine, 6 threads).
 
 ## Planned mechanisms (order agreed)
 1. ✅ **Environmental cycles**: day/night, temperature, wet/dry phases modulating rates
