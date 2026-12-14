@@ -310,6 +310,7 @@ Complementary copying makes replication two-step and slower, strongly couples it
 - CMake: single-config generators default to Release; exe always in `build/<Config>/`; MinGW links `-static` (no libgomp DLL needed).
 - Makefile: MinGW generator on Windows, Debug in `build-debug/`.
 - Verified: GCC 16.2 (WinLibs, via winget) + Ninja, Release build OK, no warnings in project sources, exe imports only system DLLs, `--bench --warmup 50`: 2.97 ms/tick, 16 threads, matter conservation OK.
+- User test: `build.ps1 -Run` with latest code (incl. local temperature) works; short bench 2.56 ms/tick, conservation OK.
 
 ## Planned mechanisms (order agreed)
 1. ✅ **Environmental cycles**: day/night, temperature, wet/dry phases modulating rates
