@@ -11,8 +11,12 @@
 #include <omp.h>
 #endif
 
-/* Below this many chains the serial sort is faster than clearing per-thread histograms. */
-#define PARALLEL_SORT_MIN 65536
+/* The parallel sort's fixed cost is ~3 passes over a histogram of all keys per thread
+   (threads × keys of memory traffic); its gain is splitting the per-chain work. Use it
+   only when chains > keys × threads / PARALLEL_SORT_DIV. Measured crossover (GCC 15,
+   20 threads, 134k keys): ~200k chains (serial 1.22 vs parallel 0.78 ms at 275k;
+   0.46 vs 0.85 ms at 86k). At 6 threads this gives ~67k (the old fixed 65536). */
+#define PARALLEL_SORT_DIV 12
 
 /* ── Motif registry ──────────────────────────────────────────── */
 /* Longer motifs are rarer by chance (≈ 4^-k per position, ~3k× more with
@@ -382,7 +386,7 @@ void ChainSort(ChainSys *cs, const VesSys *vs) {
     int n = cs->count;
     int nKeys = FIELD_TILES + vs->count;
     const int32_t *posOf = vs->posOf;
-    if (n < PARALLEL_SORT_MIN || cs->sortThreads < 2) {
+    if (cs->sortThreads < 2 || (int64_t)n * PARALLEL_SORT_DIV <= (int64_t)nKeys * cs->sortThreads) {
         ChainSortSerial(cs, nKeys, posOf);
         return;
     }

@@ -337,6 +337,13 @@ Complementary copying makes replication two-step and slower, strongly couples it
 - `dynamic, 4` vs `static`: equal at 6 threads, ~5% better at 16 (kept for hybrid CPUs)
 - Conservation OK, fields never negative, 1 vs 20 threads bit-identical. Runs are not bit-identical to before (leftover units fall differently); physics unchanged
 
+## Perf: sort threshold scales with threads (user finding) ✅
+- Fixed `PARALLEL_SORT_MIN 65536` made 16–20-thread machines use the parallel counting sort at ~76k chains; its fixed cost is threads × keys of histogram traffic (~0.75 ms at 20 threads, 134k keys) regardless of chain count
+- New rule: parallel only if chains × 12 > keys × threads (≈224k at 20 threads, 179k at 16, 67k at 6)
+- GCC 15, 20 threads, ch.sort serial / parallel: 45k 0.24/0.74, 86k 0.46/0.85, 156k 0.95/1.18, 275k 1.22/0.78, 1.4M 5.85/2.14 ms
+- Using fewer sort threads (2–12) didn't help: sort barely faster and other phases slowed (idle OpenMP threads go to sleep and must be woken)
+- 86k chains: total 2.72 → 2.28 ms/tick (−16%); 1 vs 20 threads bit-identical
+
 ## Planned mechanisms (order agreed)
 1. ✅ **Environmental cycles**: day/night, temperature, wet/dry phases modulating rates
 2. ❌ **Complementary copying**: tried (3e–3g), removed in 3h
