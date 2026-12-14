@@ -277,7 +277,7 @@ Ligase helps (synthase protocells 3× the control) but is itself lost: its benef
 - Panel header DAY/NIGHT line, WORLD › Cycles section (sliders, chart), field views darken at night
 - Determinism 1 vs 20 threads bit-identical; conservation OK
 - Spontaneous soup, 20 min (no seeding): cycles **on** → 318 vesicles with exact replicase emerged by themselves at 1200 s (18k enclosed chains); cycles **off** → none (single seed, to be confirmed)
-- Protocell runs with/without cycles: pending
+- 100 protocells, 20 min: cycles on vs off are similar (at 1000 s vesicles with exact replicase 7.3k vs 6.1k, synthase 8.0k vs 9.7k; free chains at 1200 s 0.73M vs 0.89M). Cycles do not harm protocells
 
 ## Planned mechanisms (order agreed)
 1. **Environmental cycles**: day/night, temperature, wet/dry phases modulating rates
