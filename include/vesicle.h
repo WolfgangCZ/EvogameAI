@@ -56,7 +56,7 @@ typedef struct {
     uint16_t *gen;         /* number of divisions in this lineage */
     int32_t  *home;        /* tile whose chain range holds this vesicle's chains (set at commit) */
     int32_t  *nChains;     /* enclosed chains (set at chain commit) */
-    uint8_t  *abil;        /* best ability quality among contents, ABIL_Q layout */
+    AbilBits *abil;        /* best ability quality among contents, ABIL_Q layout */
 } VesArrays;
 
 /* Per-tick vesicle events */

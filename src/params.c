@@ -50,6 +50,7 @@ static const ParamDef s_params[] = {
     P("tagMiss",    "Tag miss",   PG_CHAIN_COPY, chains.p.tagMiss,   1e-3f, 1.0f,  PARAM_LOG),
 
     P("synth",      "Synthase",   PG_CHAIN_OTHER, chains.p.synthRate, 0.01f, 20.0f, PARAM_LOG),
+    P("pigment",    "Pigment",    PG_CHAIN_OTHER, chains.p.pigment,   0.0f,  20.0f, 0),
     P("ligase",     "Ligase",     PG_CHAIN_OTHER, chains.p.ligase,    0.0f,  20.0f, 0),
     P("jiggle",     "Jiggle",     PG_CHAIN_OTHER, chains.p.jiggle,    0.0f,  3.0f,  0),
     P("sink",       "Sink",       PG_CHAIN_OTHER, chains.p.sink,      -1.0f, 1.0f,  0),

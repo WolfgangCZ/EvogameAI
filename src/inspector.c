@@ -14,7 +14,7 @@
 #define MAX_ROWS      4096   /* list entries built per frame */
 
 static const Color kAbilCol[ABIL_COUNT] = {
-    { 255, 80, 80, 255 }, { 245, 215, 60, 255 }, { 110, 150, 255, 255 }, { 80, 220, 140, 255 }
+    { 255, 80, 80, 255 }, { 245, 215, 60, 255 }, { 110, 150, 255, 255 }, { 80, 220, 140, 255 }, { 190, 110, 255, 255 }
 };
 static const Color kMembrane = { 240, 210, 110, 255 };
 
@@ -187,7 +187,7 @@ int DrawSequence(int x, int y, uint64_t seq, int len, int fontSize) {
 }
 
 /* "Replicase exact, Stabilizer ~1" */
-static const char *AbilityText(uint8_t abil) {
+static const char *AbilityText(AbilBits abil) {
     static char buf[96];
     int n = 0;
     buf[0] = 0;

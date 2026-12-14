@@ -123,7 +123,7 @@ static const Color kFieldCol[FIELD_COUNT] = {
     { 200, 150, 100, 255 }, { 80, 230, 110, 255 }, { 240, 210, 60, 255 }
 };
 static const Color kAbilCol[ABIL_COUNT] = {
-    { 255, 90, 90, 255 }, { 240, 210, 60, 255 }, { 110, 150, 255, 255 }, { 80, 220, 140, 255 }
+    { 255, 90, 90, 255 }, { 240, 210, 60, 255 }, { 110, 150, 255, 255 }, { 80, 220, 140, 255 }, { 190, 110, 255, 255 }
 };
 
 static void WorldTab(Lay *L, Simulation *s) {
@@ -170,6 +170,7 @@ static void ChainsTab(Lay *L, Simulation *s) {
                            cs->ev.frays * inv), 10, c, 13);
         Text(L, TextFormat("copies/s: replicase %.0f / other %.0f",
                            cs->ev.copiesReplicase * inv, cs->ev.copiesOther * inv), 10, c, 13);
+        Text(L, TextFormat("light captured by pigments: %.0f M/s", cs->ev.pigment * inv), 10, kAbilCol[ABIL_PIGMENT], 13);
         if (cs->ev.dropped)
             Text(L, TextFormat("CAPACITY FULL: %lld births blocked", (long long)cs->ev.dropped), 10, ORANGE, 13);
     }
@@ -179,12 +180,12 @@ static void ChainsTab(Lay *L, Simulation *s) {
     if (Section(L, 8, "Charts")) {
         const History *h = &s->history;
         int sC[] = { HS_CHAINS }, sLen[] = { HS_AVG_LEN }, sRx[] = { HS_REP_EXACT };
-        int sA[] = { HS_REPLICASES, HS_SYNTHASES, HS_STABILIZERS, HS_LIGASES };
+        int sA[] = { HS_REPLICASES, HS_SYNTHASES, HS_STABILIZERS, HS_LIGASES, HS_PIGMENTS };
         int sP[] = { HS_COPY_REP, HS_COPY_OTHER };
         Color cC[] = { { 200, 200, 210, 255 } }, cP[] = { { 255, 90, 90, 255 }, { 170, 170, 170, 255 } };
         Chart(L, h, sC, cC, 1, "Chains");
         Chart(L, h, sLen, cC, 1, "Average length");
-        Chart(L, h, sA, kAbilCol, 4, "With motif: replicase / synthase / stabilizer / ligase");
+        Chart(L, h, sA, kAbilCol, 5, "With motif: replicase / synthase / stabilizer / ligase / pigment");
         Chart(L, h, sRx, kAbilCol, 1, "Exact replicases");
         Chart(L, h, sP, cP, 2, "Copies/s: replicases (red) / others (grey)");
     }
@@ -217,13 +218,14 @@ static void VesiclesTab(Lay *L, Simulation *s) {
     if (Section(L, 13, ParamGroupName(PG_VESICLE))) GroupSliders(L, s, PG_VESICLE);
     if (Section(L, 14, "Charts")) {
         const History *h = &s->history;
-        int sV[] = { HS_VESICLES }, sE[] = { HS_ENCLOSED }, sA[] = { HS_VES_REP, HS_VES_SYN }, sD[] = { HS_VES_DIV },
+        int sV[] = { HS_VESICLES }, sE[] = { HS_ENCLOSED }, sA[] = { HS_VES_REP, HS_VES_SYN }, sG[] = { HS_VES_PIG }, sD[] = { HS_VES_DIV },
             sP[] = { HS_VES_PN, HS_VES_PM, HS_VES_PL };
         Color cP[] = { { 120, 200, 120, 255 }, { 110, 170, 255, 255 }, kMem };
         Color cV[] = { kMem }, cE[] = { { 200, 200, 210, 255 } };
         Chart(L, h, sV, cV, 1, "Vesicles");
         Chart(L, h, sE, cE, 1, "Chains inside vesicles");
         Chart(L, h, sA, kAbilCol, 2, "Vesicles with exact replicase / synthase");
+        Chart(L, h, sG, &kAbilCol[ABIL_PIGMENT], 1, "Vesicles with exact pigment");
         Chart(L, h, sD, cV, 1, "Divisions per second");
         Chart(L, h, sP, cP, 3, "Mean permeability N / M / L");
     }
@@ -275,7 +277,7 @@ static void ToolsTab(Lay *L, Simulation *s, UiState *ui) {
         if (len) {
             if (PartlyVisible(L, 13)) DrawSequence(L->px + 70, L->py, seq, len, 10);
             L->py += 14;
-            uint8_t ab = ChainAbilities(seq, len);
+            AbilBits ab = ChainAbilities(seq, len);
             const char *t = "no ability";
             static char buf[96];
             int n = 0;

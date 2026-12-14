@@ -79,12 +79,14 @@ void SimStep(Simulation *s) {
         v[HS_SYNTHASES]  = (float)(cs->withAbility[ABIL_SYNTHASE][0] + cs->withAbility[ABIL_SYNTHASE][1]);
         v[HS_STABILIZERS]= (float)(cs->withAbility[ABIL_STABILIZER][0] + cs->withAbility[ABIL_STABILIZER][1]);
         v[HS_LIGASES]    = (float)(cs->withAbility[ABIL_LIGASE][0] + cs->withAbility[ABIL_LIGASE][1]);
+        v[HS_PIGMENTS]   = (float)(cs->withAbility[ABIL_PIGMENT][0] + cs->withAbility[ABIL_PIGMENT][1]);
         v[HS_REP_EXACT]  = (float)cs->withAbility[ABIL_REPLICASE][1];
         v[HS_AVG_LEN]    = cs->count ? (float)cs->letters / (float)cs->count : 0.0f;
         v[HS_VESICLES]   = (float)vs->count;
         v[HS_ENCLOSED]   = (float)vs->enclosed;
         v[HS_VES_REP]    = (float)vs->withAbility[ABIL_REPLICASE][1];
         v[HS_VES_SYN]    = (float)vs->withAbility[ABIL_SYNTHASE][1];
+        v[HS_VES_PIG]    = (float)vs->withAbility[ABIL_PIGMENT][1];
         v[HS_VES_DIV]    = (float)cs->ev.vesDivided / FIXED_DT;
         v[HS_VES_PN]     = vs->avgP[0];
         v[HS_VES_PM]     = vs->avgP[1];

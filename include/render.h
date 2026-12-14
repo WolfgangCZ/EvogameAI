@@ -35,9 +35,9 @@ static inline float GlyphRadius(int len) {
     return (float)TILE_PX * (0.05f + 0.022f * (float)len);
 }
 
-/* Glyph colour: replicase red, synthase yellow, stabilizer blue, ligase green, plain grey;
+/* Glyph colour: replicase red, synthase yellow, stabilizer blue, ligase green, pigment violet, plain grey;
    one-mismatch motifs are dimmer. *exact is set if the shown motif is exact. */
-Color GlyphColor(uint8_t abil, int len, bool *exact);
+Color GlyphColor(AbilBits abil, int len, bool *exact);
 
 /* Draw the world inside BeginMode2D(cam): field texture (repeated left/right
    to show the horizontal wrap) and optional current arrows. */

@@ -354,5 +354,18 @@ Complementary copying makes replication two-step and slower, strongly couples it
 6. **Lineage tracking**: parent ids, family tree, gene origin times
 7. (long term) **Peptides / translation**
 
-## Step 4 — Energy capture 🔲
+## Step 4 — Energy capture 🚧
+### Step 4a — Pigment ability + 16-bit ability field
+- Ability cache widened uint8 → uint16 (`AbilBits`): room for 8 abilities (2 bits each). No measurable cost (86k chains, 20 threads: total 2.12 ms/tick)
+- 5th ability **Pigment** `BDCADC`: N → M in its group (tile or vesicle interior), chance `pigment` 2/s × light × day. Violet in views, charts, inspector; bench `pig` and `pigment/s`
+- 1 vs 20 threads bit-identical, conservation OK
+- 100 protocells, 600 s (vesicles / with exact pigment):
+
+| genome | vesicles 100 s | 200 s | 600 s | pig vesicles 600 s |
+|---|---|---|---|---|
+| rep+syn+stab+pig | 30.5k | 66.7k | 127k | 3.3k |
+| same, `pigment=0` | 24.5k | 52.0k | 119k | 2.4k |
+| rep+syn+stab (shorter) | 35.6k | 66.7k | 142k | – |
+
+- **Finding:** pigment helps (+25% early, +7% at 600 s vs the same genome without it) but the gene is still slowly lost: M is not scarce (vents + light make plenty) and captured M leaks out through the membrane (pM stays ~1). The 6 extra letters cost more (slower copying) than the energy gains
 ## Step 5 — Multicellularity 🔲

@@ -18,11 +18,13 @@ typedef enum {
     ABIL_SYNTHASE,        /* converts local monomer into lipid */
     ABIL_STABILIZER,      /* halves own breakage */
     ABIL_LIGASE,          /* seals breaks of chains in its group (tile or vesicle) */
-    ABIL_COUNT            /* max 4: 2 bits each in a uint8 */
+    ABIL_PIGMENT,         /* captures light: N → M in its group (tile or vesicle) */
+    ABIL_COUNT            /* max 8: 2 bits each in an AbilBits (uint16) */
 } AbilityId;
 
-/* Ability quality per chain: 2 bits per ability in a uint8.
+/* Ability quality per chain: 2 bits per ability in an AbilBits.
    0 = none, 1 = motif with one mismatch (half strength), 2 = exact motif. */
+typedef uint16_t AbilBits;
 #define ABIL_Q(bits, a)  (((bits) >> (2 * (a))) & 3u)
 
 /* Motif table entry */
@@ -45,6 +47,7 @@ typedef struct {
     float mutation;       /* per-letter copy error probability */
     float synthRate;      /* M→L conversions per second by an exact synthase */
     float stabilizer;     /* breakage multiplier with exact stabilizer */
+    float pigment;        /* N→M conversions per second by an exact pigment at light 1 */
     float ligase;         /* repair strength s: a break in a group is sealed with chance
                              sL/(sL+1), L = ligases in the group (exact 1, one mismatch 0.5) */
     float tagLen;         /* template recognition: first N letters must match the replicase's own (0 = off) */
@@ -59,7 +62,7 @@ typedef struct {
     float    *x, *y;      /* position in field-tile units */
     uint64_t *seq;
     uint8_t  *len;
-    uint8_t  *abil;       /* cached ability qualities (ABIL_Q) */
+    AbilBits *abil;       /* cached ability qualities (ABIL_Q) */
     int32_t  *ves;        /* enclosing vesicle index, -1 = free in the water */
 } ChainArrays;
 
@@ -73,6 +76,7 @@ typedef struct {
     int64_t copiesOther;      /* copies of chains without one (parasitic) */
     int64_t mutants;          /* copies with at least one error */
     int64_t synth;            /* M→L conversions by synthases */
+    int64_t pigment;          /* N→M conversions by pigments (light captured) */
     int64_t dropped;          /* births blocked by capacity */
     int64_t frays;            /* letters lost from chain ends */
     int64_t vesFormed;        /* vesicle events (counted here: they happen in ChainReact) */
@@ -150,7 +154,7 @@ void ChainReact(ChainSys *cs, struct VesSys *vs, Env *e, uint32_t tick);
 void ChainCommit(ChainSys *cs, struct VesSys *vs, uint32_t tick);
 
 /* Ability bits for a sequence (motif scan, allows one mismatch). */
-uint8_t ChainAbilities(uint64_t seq, int len);
+AbilBits ChainAbilities(uint64_t seq, int len);
 
 /* Motif table access (for UI) */
 int          MotifCount(void);

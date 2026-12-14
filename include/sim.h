@@ -35,12 +35,14 @@ typedef enum {
     HS_SYNTHASES,          /* chains with a synthase motif (exact + partial) */
     HS_STABILIZERS,        /* chains with a stabilizer motif (exact + partial) */
     HS_LIGASES,            /* chains with a ligase motif (exact + partial) */
+    HS_PIGMENTS,           /* chains with a pigment motif (exact + partial) */
     HS_REP_EXACT,          /* chains with an exact replicase motif */
     HS_AVG_LEN,            /* average chain length */
     HS_VESICLES,           /* vesicle count */
     HS_ENCLOSED,           /* chains inside vesicles */
     HS_VES_REP,            /* vesicles containing an exact replicase */
     HS_VES_SYN,            /* vesicles containing an exact synthase */
+    HS_VES_PIG,            /* vesicles containing an exact pigment */
     HS_VES_DIV,            /* divisions per second */
     HS_VES_PN,             /* mean membrane permeability pN / pM / pL */
     HS_VES_PM,

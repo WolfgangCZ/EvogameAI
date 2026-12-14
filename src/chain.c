@@ -26,6 +26,7 @@ static const Motif s_motifs[] = {
     { "Synthase",   "DCCABD",  ABIL_SYNTHASE   },   /* 6 letters */
     { "Stabilizer", "BDADB",   ABIL_STABILIZER },   /* 5 letters */
     { "Ligase",     "CBADAC",  ABIL_LIGASE     },   /* 6 letters */
+    { "Pigment",    "BDCADC",  ABIL_PIGMENT    },   /* 6 letters */
 };
 #define MOTIF_COUNT ((int)(sizeof(s_motifs) / sizeof(s_motifs[0])))
 
@@ -35,7 +36,7 @@ static int      s_motifLen[MOTIF_COUNT];
 /* Row statistics layout */
 enum {
     RS_DIMERS = 0, RS_ELONG, RS_BREAKS, RS_COPY_REP, RS_COPY_OTHER, RS_MUTANTS,
-    RS_SYNTH, RS_DROPPED, RS_FRAY, RS_DN, RS_DM, RS_DL, RS_OUT, RS_LETTERS,
+    RS_SYNTH, RS_PIGMENT, RS_DROPPED, RS_FRAY, RS_DN, RS_DM, RS_DL, RS_OUT, RS_LETTERS,
     RS_REPAIR, RS_VFORM, RS_VDIV, RS_VBURST, RS_VDROP, RS_ENCLOSED,
     RS_ABIL,                                  /* ABIL_COUNT * 2 entries follow */
     RS_COUNT = RS_ABIL + ABIL_COUNT * 2
@@ -63,8 +64,8 @@ static void CompileMotifs(void) {
     }
 }
 
-uint8_t ChainAbilities(uint64_t seq, int len) {
-    uint8_t bits = 0;
+AbilBits ChainAbilities(uint64_t seq, int len) {
+    AbilBits bits = 0;
     for (int m = 0; m < MOTIF_COUNT; m++) {
         int k = s_motifLen[m];
         if (len < k) continue;
@@ -77,7 +78,7 @@ uint8_t ChainAbilities(uint64_t seq, int len) {
         }
         uint32_t q = best == 0 ? 2u : (best == 1 ? 1u : 0u);
         uint32_t a = (uint32_t)s_motifs[m].ability;
-        if (q > ABIL_Q(bits, a)) bits = (uint8_t)((bits & ~(3u << (2 * a))) | (q << (2 * a)));
+        if (q > ABIL_Q(bits, a)) bits = (AbilBits)((bits & ~(3u << (2 * a))) | (q << (2 * a)));
     }
     return bits;
 }
@@ -121,7 +122,7 @@ int MotifCount(void) { return MOTIF_COUNT; }
 const Motif *MotifGet(int i) { return (i >= 0 && i < MOTIF_COUNT) ? &s_motifs[i] : NULL; }
 
 const char *AbilityName(AbilityId a) {
-    static const char *n[ABIL_COUNT] = { "Replicase", "Synthase", "Stabilizer", "Ligase" };
+    static const char *n[ABIL_COUNT] = { "Replicase", "Synthase", "Stabilizer", "Ligase", "Pigment" };
     return (a >= 0 && a < ABIL_COUNT) ? n[a] : "?";
 }
 
@@ -144,6 +145,7 @@ void ChainParamsDefault(ChainParams *p) {
     p->synthRate  = 1.0f;
     p->stabilizer = 0.5f;
     p->ligase     = 1.0f;
+    p->pigment    = 2.0f;
     p->tagLen     = 3.0f;
     p->tagMiss    = 0.05f;
     p->jiggle     = 0.5f;
@@ -155,7 +157,7 @@ static bool AllocArrays(ChainArrays *a, size_t n) {
     a->y    = malloc(sizeof(float) * n);
     a->seq  = malloc(sizeof(uint64_t) * n);
     a->len  = malloc(n);
-    a->abil = malloc(n);
+    a->abil = malloc(sizeof(AbilBits) * (size_t)n);
     a->ves  = malloc(sizeof(int32_t) * n);
     return a->x && a->y && a->seq && a->len && a->abil && a->ves;
 }
@@ -240,11 +242,11 @@ int ChainInject(ChainSys *cs, Env *e, int tile, uint64_t seq, int len, int count
     memmove(a->y + at + count,    a->y + at,    sizeof(float) * (size_t)tail);
     memmove(a->seq + at + count,  a->seq + at,  sizeof(uint64_t) * (size_t)tail);
     memmove(a->len + at + count,  a->len + at,  (size_t)tail);
-    memmove(a->abil + at + count, a->abil + at, (size_t)tail);
+    memmove(a->abil + at + count, a->abil + at, sizeof(AbilBits) * (size_t)tail);
     memmove(a->ves + at + count,  a->ves + at,  sizeof(int32_t) * (size_t)tail);
     for (int c = tile + 1; c <= FIELD_TILES; c++) cs->tileStart[c] += count;
 
-    uint8_t abil = ChainAbilities(seq, len);
+    AbilBits abil = ChainAbilities(seq, len);
     float cx = (float)(tile % FIELD_W), cy = (float)(tile / FIELD_W);
     for (int i = 0; i < count; i++) {
         uint32_t h = Hash32((uint32_t)i, seed, 23u);
@@ -474,7 +476,7 @@ static inline void ChainChem(ChainSys *cs, const ChemCtx *cx, uint32_t tick, int
     ChainArrays *b = &cs->b;
     int      len  = b->len[k];
     uint64_t seq  = b->seq[k];
-    uint8_t  abil = b->abil[k];
+    AbilBits abil = b->abil[k];
     int32_t  m = *pm;
     Rng r;
     RngSeed(&r, ((uint64_t)tick << 32) ^ (uint64_t)(uint32_t)k ^ 0xC0FFEEull);
@@ -556,6 +558,13 @@ static inline void ChainChem(ChainSys *cs, const ChemCtx *cx, uint32_t tick, int
     if (qy && m > 0 && RngFloat(&r) < p->synthRate * dt * (qy == 2 ? 1.0f : 0.5f)) {
         m--; (*psyn)++;
         rs[RS_SYNTH]++;
+    }
+
+    /* Pigment: captures light, N → M in its group (feeds copying and synthase) */
+    uint32_t qp = ABIL_Q(abil, ABIL_PIGMENT);
+    if (qp && *pn > 0 && RngFloat(&r) < p->pigment * light * dt * (qp == 2 ? 1.0f : 0.5f)) {
+        (*pn)--; m++;
+        rs[RS_PIGMENT]++;
     }
 
     /* Replicase: copy a random chain of the same group (maybe itself) */
@@ -800,7 +809,7 @@ static inline int32_t RemapVes(const VesSys *vs, int32_t tag) {
 }
 
 static inline void WriteChain(ChainArrays *a, VesArrays *va, int o, float x, float y, uint64_t seq,
-                              int len, uint8_t abil, int32_t ves, int64_t *rs) {
+                              int len, AbilBits abil, int32_t ves, int64_t *rs) {
     a->x[o] = x; a->y[o] = y;
     a->seq[o] = seq; a->len[o] = (uint8_t)len; a->abil[o] = abil; a->ves[o] = ves;
     rs[RS_LETTERS] += len;
@@ -812,10 +821,10 @@ static inline void WriteChain(ChainArrays *a, VesArrays *va, int o, float x, flo
         /* Vesicle contents summary; the vesicle belongs to this row (race-free) */
         rs[RS_ENCLOSED]++;
         va->nChains[ves]++;
-        uint8_t va0 = va->abil[ves], merged = va0;
+        AbilBits va0 = va->abil[ves], merged = va0;
         for (int ab = 0; ab < ABIL_COUNT; ab++) {
             uint32_t q = ABIL_Q(abil, ab);
-            if (q > ABIL_Q(merged, ab)) merged = (uint8_t)((merged & ~(3u << (2 * ab))) | (q << (2 * ab)));
+            if (q > ABIL_Q(merged, ab)) merged = (AbilBits)((merged & ~(3u << (2 * ab))) | (q << (2 * ab)));
         }
         va->abil[ves] = merged;
     }
@@ -892,6 +901,7 @@ void ChainCommit(ChainSys *cs, VesSys *vs, uint32_t tick) {
     cs->ev.copiesOther     = sum[RS_COPY_OTHER];
     cs->ev.mutants         = sum[RS_MUTANTS];
     cs->ev.synth           = sum[RS_SYNTH];
+    cs->ev.pigment         = sum[RS_PIGMENT];
     cs->ev.dropped         = sum[RS_DROPPED];
     cs->ev.frays           = sum[RS_FRAY];
     cs->ev.repairs         = sum[RS_REPAIR];

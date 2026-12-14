@@ -21,7 +21,7 @@ Creature creatures[3000];     // AoS
 Easy to read and write. The downside: when a loop needs only one or two fields (say `x` and `y`), the CPU still pulls the whole struct into cache. The CPU loads memory in 64-byte **cache lines**. With a 900-byte creature, reading `x` wastes nearly the whole line, and memory bandwidth (not computation) becomes the bottleneck. The old version of this project used AoS.
 
 ### Autotroph
-An organism that makes its own energy-rich building blocks from an external energy source (light, chemical energy), e.g. plants and cyanobacteria. The opposite is a heterotroph, which has to eat what others made.
+An organism that makes its own energy-rich building blocks from an external energy source (light, chemical energy), e.g. plants and cyanobacteria. The opposite is a heterotroph, which has to eat what others made. In this sim a vesicle with a pigment chain is a primitive autotroph: it makes its own M from N and light instead of relying on M leaking in.
 
 ### Brownian motion
 The random jiggling of small particles in water, caused by collisions with water molecules. In the sim it's a small random displacement per tick, which makes particles spread out like diffusion.

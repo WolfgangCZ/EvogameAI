@@ -36,6 +36,8 @@ Energy is never stored as its own number. It is **the activated matter (M and L)
 | M → N | everywhere (decay) | `rxDecayM` 0.02 | lost as heat |
 | L → N | everywhere (decay) | `rxDecayL` 0.005 | lost as heat |
 
+Pigment chains (step 4) add a fifth, biological source: N → M by captured light, inside their own vesicle.
+
 So energy flows from light and vents into activated matter and then out as decay. The system settles where inflow equals outflow, which in the default run is roughly N 79 % / M 19 % / L 1 %. Chains also return matter to N when they break up or fray.
 
 ### Environmental cycles
@@ -63,7 +65,7 @@ Every tile has its own temperature factor:
 
 ### Chains
 A chain is an RNA-like molecule: a sequence of **2 to 32 letters** from {A, B, C, D}.
-- **Storage:** position (x, y), sequence (2 bits per letter packed into one 64-bit number), length, its abilities (cached and recomputed only when the sequence changes), and enclosing vesicle.
+- **Storage:** position (x, y), sequence (2 bits per letter packed into one 64-bit number), length, its abilities (2 bits each in a 16-bit field, room for 8; cached and recomputed only when the sequence changes), and enclosing vesicle.
 - **Capacity:** 2M chains by default (`--chains N`). Births that would go over the limit are blocked, and the matter stays in the field.
 - **Interaction range:** a chain only interacts with its own grid tile (its local monomer and the other chains in that tile).
 
@@ -76,6 +78,7 @@ An ability exists when a short letter pattern (a **motif**) appears anywhere in 
 | **Synthase** | `DCCABD` (6 letters) | Turns local M into L | 1 per second (`synth`) | half |
 | **Stabilizer** | `BDADB` (5 letters) | Protects the chain from breaking and fraying | × `stabilizer` 0.5 | × 0.75 |
 | **Ligase** | `CBADAC` (6 letters) | Repairs others: when any chain in its group (same tile if free, same vesicle if enclosed) breaks, the break is sealed with chance sL/(sL+1), L = number of ligases in the group | `ligase` s = 1 (one exact ligase seals 50%) | counts as 0.5 ligase |
+| **Pigment** | `BDCADC` (6 letters) | Captures light: turns one N of its group (tile if free, vesicle interior if enclosed) into M. Rate × local light × day cycle, so it only works in the lit band | `pigment` 2 per second at light 1 | half |
 
 Longer motifs are rarer by chance (about 4⁻ᵏ per position), so stabilizers appear most often and replicases least often.
 
@@ -90,6 +93,7 @@ At most one of the "change" events (break or fray) happens to a chain per tick.
 | **Fraying** | One end letter falls off and becomes N. This is a constant loss, while growth depends on M, so chains survive only in monomer-rich zones | `fray` 0.008 |
 | **Copying** (replicase only) | See below | `copy` 5 |
 | **Synthesis** (synthase only) | One M becomes L | `synth` 1 |
+| **Light capture** (pigment only) | One N becomes M, chance `pigment` × light × day per second | `pigment` 2 |
 | **Movement** | Carried by the current, plus a random Brownian jiggle. Longer chains jiggle less (step ∝ √(2/length)). Optional sinking | `jiggle` 0.5, `sink` 0 |
 
 #### Copying in detail (how replication and evolution happen)
@@ -137,6 +141,5 @@ A vesicle is a **membrane** (lipid units), **internal pools of M and N**, the **
 | **Sliders** | Every parameter above can be changed live |
 
 ## 6. Not yet in the simulation
-- Energy capture by protocells (step 4)
 - Movement abilities, sensing, metabolism (planned abilities)
 - Multicellularity (step 5)

@@ -37,7 +37,7 @@ static bool AllocArrays(VesArrays *a, size_t n) {
     a->lipid = malloc(sizeof(int32_t) * n);  a->m = malloc(sizeof(int32_t) * n);
     a->id = malloc(sizeof(uint64_t) * n);    a->gen = malloc(sizeof(uint16_t) * n);
     a->home = malloc(sizeof(int32_t) * n);   a->nChains = malloc(sizeof(int32_t) * n);
-    a->abil = malloc(n);
+    a->abil = malloc(sizeof(AbilBits) * (size_t)n);
     a->n = malloc(sizeof(int32_t) * n);
     a->pN = malloc(sizeof(float) * n); a->pM = malloc(sizeof(float) * n); a->pL = malloc(sizeof(float) * n);
     return a->x && a->y && a->dx && a->dy && a->r && a->lipid && a->m && a->id && a->gen &&
@@ -302,7 +302,7 @@ int VesInject(VesSys *vs, ChainSys *cs, Env *e, int tile, int lipid,
 #define SHIFT(arr, T) memmove(a->arr + at + 1, a->arr + at, sizeof(T) * (size_t)tail)
     SHIFT(x, float); SHIFT(y, float); SHIFT(dx, float); SHIFT(dy, float); SHIFT(r, float);
     SHIFT(lipid, int32_t); SHIFT(m, int32_t); SHIFT(id, uint64_t); SHIFT(gen, uint16_t);
-    SHIFT(home, int32_t); SHIFT(nChains, int32_t); SHIFT(abil, uint8_t);
+    SHIFT(home, int32_t); SHIFT(nChains, int32_t); SHIFT(abil, AbilBits);
     SHIFT(n, int32_t); SHIFT(pN, float); SHIFT(pM, float); SHIFT(pL, float);
 #undef SHIFT
     for (int c = tile + 1; c <= FIELD_TILES; c++) vs->tileStart[c]++;
@@ -329,7 +329,7 @@ int VesInject(VesSys *vs, ChainSys *cs, Env *e, int tile, int lipid,
     int got = ChainInject(cs, e, tile, seq, len, count, seed);
     /* The injected chains are the last `got` of this tile's chain range: enclose them */
     int end = cs->tileStart[tile + 1];
-    uint8_t ab = ChainAbilities(seq, len);
+    AbilBits ab = ChainAbilities(seq, len);
     for (int k = end - got; k < end; k++) {
         cs->a.ves[k] = at;
         cs->a.x[k] = a->x[at];
