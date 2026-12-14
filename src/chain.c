@@ -6,6 +6,13 @@
 #include <stdlib.h>
 #include <string.h>
 
+#ifdef _OPENMP
+#include <omp.h>
+#endif
+
+/* Below this many chains the serial sort is faster than clearing per-thread histograms. */
+#define PARALLEL_SORT_MIN 65536
+
 /* ── Motif registry ──────────────────────────────────────────── */
 /* Longer motifs are rarer by chance (≈ 4^-k per position, ~3k× more with
    one mismatch allowed). This table is the main "how lucky must the soup be" knob. */
@@ -129,7 +136,15 @@ bool ChainSysCreate(ChainSys *cs, int capacity) {
     cs->dimer     = malloc(FIELD_CELLS);
     cs->rowStats  = malloc(sizeof(int64_t) * FIELD_H * RS_COUNT);
     cs->rowOut    = malloc(sizeof(int32_t) * (FIELD_H + 1));
-    ok = ok && cs->cellStart && cs->sortStart && cs->cellOf && cs->alive && cs->childSeq &&
+#ifdef _OPENMP
+    cs->sortThreads = omp_get_max_threads();
+#else
+    cs->sortThreads = 1;
+#endif
+    cs->sortHist  = malloc(sizeof(int32_t) * FIELD_CELLS * (size_t)cs->sortThreads);
+    cs->sortBlock = malloc(sizeof(int32_t) * ((size_t)cs->sortThreads + 1));
+    cs->sortRun   = malloc(sizeof(int32_t) * FIELD_CELLS);
+    ok = ok && cs->sortHist && cs->sortBlock && cs->sortRun && cs->cellStart && cs->sortStart && cs->cellOf && cs->alive && cs->childSeq &&
          cs->childLen && cs->dimer && cs->rowStats && cs->rowOut;
     if (!ok) {
         ChainSysDestroy(cs);
@@ -144,6 +159,7 @@ void ChainSysDestroy(ChainSys *cs) {
     FreeArrays(&cs->b);
     free(cs->cellStart); free(cs->sortStart); free(cs->cellOf); free(cs->alive);
     free(cs->childSeq); free(cs->childLen); free(cs->dimer); free(cs->rowStats); free(cs->rowOut);
+    free(cs->sortHist); free(cs->sortBlock); free(cs->sortRun);
     memset(cs, 0, sizeof(*cs));
 }
 
@@ -191,11 +207,15 @@ void ChainMove(ChainSys *cs, const Env *e, uint32_t tick) {
 
 /* ── Sort (counting sort by cell, a → b) ─────────────────────── */
 
-void ChainSort(ChainSys *cs) {
+static inline void CopyChain(ChainArrays *b, int p, const ChainArrays *a, int i) {
+    b->x[p] = a->x[i]; b->y[p] = a->y[i];
+    b->seq[p] = a->seq[i]; b->len[p] = a->len[i]; b->abil[p] = a->abil[i];
+}
+
+static void ChainSortSerial(ChainSys *cs) {
     int32_t *start = cs->sortStart;
     memset(start, 0, sizeof(int32_t) * (FIELD_CELLS + 1));
     const ChainArrays *a = &cs->a;
-    ChainArrays *b = &cs->b;
     int n = cs->count;
 
     for (int i = 0; i < n; i++) {
@@ -205,11 +225,84 @@ void ChainSort(ChainSys *cs) {
     }
     for (int c = 1; c < FIELD_CELLS; c++) start[c] += start[c - 1];
     start[FIELD_CELLS] = n;
-    for (int i = n - 1; i >= 0; i--) {
-        int p = --start[cs->cellOf[i]];
-        b->x[p] = a->x[i]; b->y[p] = a->y[i];
-        b->seq[p] = a->seq[i]; b->len[p] = a->len[i]; b->abil[p] = a->abil[i];
+    for (int i = n - 1; i >= 0; i--) CopyChain(&cs->b, --start[cs->cellOf[i]], a, i);
+}
+
+/* Parallel stable counting sort:
+   1. each thread counts the cells of its contiguous slice of chains (own histogram);
+   2. each thread sums a block of cells over all histograms; a serial prefix over
+      the few block sums gives each block's base; the block then turns the
+      histograms into write offsets (cell-major, thread-minor = stable order);
+   3. each thread scatters its slice using its own offsets.
+   Output is identical to the serial sort for any thread count. */
+void ChainSort(ChainSys *cs) {
+    int n = cs->count;
+    if (n < PARALLEL_SORT_MIN || cs->sortThreads < 2) {
+        ChainSortSerial(cs);
+        return;
     }
+    const ChainArrays *a = &cs->a;
+    ChainArrays *b = &cs->b;
+    int32_t *start = cs->sortStart, *block = cs->sortBlock, *hist = cs->sortHist;
+    int maxT = cs->sortThreads;
+
+#pragma omp parallel num_threads(maxT)
+    {
+#ifdef _OPENMP
+        int t = omp_get_thread_num(), nt = omp_get_num_threads();
+#else
+        int t = 0, nt = 1;
+#endif
+        int lo = (int)((int64_t)n * t / nt), hi = (int)((int64_t)n * (t + 1) / nt);
+        int cLo = (int)((int64_t)FIELD_CELLS * t / nt), cHi = (int)((int64_t)FIELD_CELLS * (t + 1) / nt);
+        int32_t *h = hist + (size_t)t * FIELD_CELLS;
+
+        memset(h, 0, sizeof(int32_t) * FIELD_CELLS);
+        for (int i = lo; i < hi; i++) {
+            int c = CellIndex(a->x[i], a->y[i]);
+            cs->cellOf[i] = c;
+            h[c]++;
+        }
+#pragma omp barrier
+        /* Block totals per cell. Loops run thread-outer / cell-inner so each
+           histogram is streamed sequentially: the histograms are exactly
+           FIELD_CELLS*4 bytes apart, so a cell-outer loop hits the same cache
+           set 20 times in a row and thrashes (measured 2.9 ms vs 0.26 ms at 934k chains). */
+        int32_t *run = cs->sortRun;
+        for (int c = cLo; c < cHi; c++) run[c] = 0;
+        for (int tt = 0; tt < nt; tt++) {
+            const int32_t *ht = hist + (size_t)tt * FIELD_CELLS;
+            for (int c = cLo; c < cHi; c++) run[c] += ht[c];
+        }
+        int32_t sum = 0;
+        for (int c = cLo; c < cHi; c++) sum += run[c];
+        block[t + 1] = sum;
+#pragma omp barrier
+#pragma omp single
+        {
+            block[0] = 0;
+            for (int tt = 0; tt < nt; tt++) block[tt + 1] += block[tt];
+        }
+        /* Exclusive prefix: start of each cell; then each thread's write offset
+           inside the cell (cell-major, thread-minor keeps the sort stable). */
+        int32_t acc = block[t];
+        for (int c = cLo; c < cHi; c++) {
+            int32_t v = run[c];
+            start[c] = run[c] = acc;
+            acc += v;
+        }
+        for (int tt = 0; tt < nt; tt++) {
+            int32_t *ht = hist + (size_t)tt * FIELD_CELLS;
+            for (int c = cLo; c < cHi; c++) {
+                int32_t v = ht[c];
+                ht[c] = run[c];
+                run[c] += v;
+            }
+        }
+#pragma omp barrier
+        for (int i = lo; i < hi; i++) CopyChain(b, h[cs->cellOf[i]]++, a, i);
+    }
+    start[FIELD_CELLS] = n;
 }
 
 /* ── Reactions (per cell, parallel over rows) ────────────────── */

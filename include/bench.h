@@ -9,6 +9,9 @@ typedef struct {
     int      threads;   /* 0 = OpenMP default */
     int      chainCap;  /* chain capacity */
     uint64_t seed;
+    int      report;    /* print a progress line every N ticks (0 = off) */
+    const char **sets;  /* "name=value" parameter overrides (SimSetParam) */
+    int      setCount;
 } BenchArgs;
 
 /* Run the simulation without a window, print ms/tick per phase and the

@@ -9,6 +9,18 @@
 #include <omp.h>
 #endif
 
+/* One progress line: sim time, chain population, replicase counts, copy rates. */
+static void PrintReport(const Simulation *s) {
+    const ChainSys *cs = &s->chains;
+    printf("  t=%6.0fs chains %8d len %.2f | rep %5d/%6d syn %5d/%6d stab %6d/%7d | copies/s rep %5.0f other %5.0f\n",
+           s->tick * FIXED_DT, cs->count, cs->count ? (double)cs->letters / cs->count : 0.0,
+           cs->withAbility[ABIL_REPLICASE][1], cs->withAbility[ABIL_REPLICASE][0],
+           cs->withAbility[ABIL_SYNTHASE][1], cs->withAbility[ABIL_SYNTHASE][0],
+           cs->withAbility[ABIL_STABILIZER][1], cs->withAbility[ABIL_STABILIZER][0],
+           cs->ev.copiesReplicase / FIXED_DT, cs->ev.copiesOther / FIXED_DT);
+    fflush(stdout);
+}
+
 int BenchRun(const BenchArgs *a) {
     assert(a != NULL);
 #ifdef _OPENMP
@@ -20,14 +32,27 @@ int BenchRun(const BenchArgs *a) {
 
     Simulation *s = SimCreate(a->seed, a->chainCap);
     if (!s) { fprintf(stderr, "bench: out of memory\n"); return 1; }
+    for (int i = 0; i < a->setCount; i++) {
+        if (!SimSetParam(s, a->sets[i])) {
+            fprintf(stderr, "bench: bad --set '%s'\n", a->sets[i]);
+            SimDestroy(s);
+            return 2;
+        }
+    }
+    printf("params: ");
+    SimPrintParams(s, stdout);
 
-    for (int t = 0; t < a->warmup; t++) SimStep(s);
+    for (int t = 0; t < a->warmup; t++) {
+        SimStep(s);
+        if (a->report > 0 && s->tick % a->report == 0) PrintReport(s);
+    }
     SimResetProfile(s);
 
     long long worstError = 0;
     double t0 = TimerNow();
     for (int t = 0; t < a->ticks; t++) {
         SimStep(s);
+        if (a->report > 0 && s->tick % a->report == 0) PrintReport(s);
         long long err = s->matterError < 0 ? -s->matterError : s->matterError;
         if (err > worstError) worstError = err;
     }

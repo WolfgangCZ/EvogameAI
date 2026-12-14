@@ -180,6 +180,8 @@ Matter conservation OK in all runs (worst error 0).
 - Bench can't set chain parameters yet (experiments need the window or a code change); CLI/preset overrides are planned for step 2b
 ## Step 2b — GUI (extend raygui, pure C) 🔲
 - Tabs, scrollable/collapsible parameter groups, inspector for selected chain/vesicle, ability/population charts, parameter presets (save/load), seed tool
+- Zoom-in detail: individual chain glyphs (size = length, colour = ability) drawn only for visible cells above a zoom threshold
+- Click a cell → floating info window (fields, light/vent/current, list of chains with highlighted motifs); click a chain → select and follow it
 ## Step 3 — Vesicles 🔲
 ## Step 4 — Energy capture 🔲
 ## Step 5 — Multicellularity 🔲

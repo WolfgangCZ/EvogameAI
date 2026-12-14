@@ -109,6 +109,8 @@ Arising spontaneously at our scale is unlikely without help. The plan is to make
 1. **Environment:** N/M/L fields, light patches, vents, diffusion + currents, activation/decay, conservation invariant, field visualization, benchmark.
 2. **Chains:** polymerization, breakage, motif functions, replicase copying with mutation. Replicators vs parasites.
 2b. **GUI:** extend raygui (pure C): tabs, scrollable/collapsible parameter groups, inspector for a selected chain/vesicle, ability/population charts, parameter presets, seed tool.
+    - **Zoom-in detail (LOD):** above a zoom threshold, draw individual chains in the visible cells as glyphs (dot sized by length, coloured by strongest ability, ring for exact motif), later vesicles as circles with their contents. Only visible cells are drawn, so cost scales with the view, not the world.
+    - **Click inspector:** clicking a field cell opens a floating window with that cell's N/M/L, light, vent, current, and its chains listed (sequence letters with motifs highlighted, length, abilities). Clicking a chain glyph selects it; the selection is followed (by sequence match in its cell) and can be pinned.
 3. **Vesicles:** spontaneous formation, growth, division, containment. First protocells.
 4. **Energy capture:** light-harvesting motif (proto-photosynthesis), so protocells can use light directly.
 5. **Multicellularity:** adhesion, clusters, specialization.

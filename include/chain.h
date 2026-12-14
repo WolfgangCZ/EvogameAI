@@ -77,6 +77,10 @@ typedef struct {
     int32_t    *cellStart;    /* [FIELD_CELLS+1] chains of cell c in `a` after commit */
     int32_t    *sortStart;    /* [FIELD_CELLS+1] same for `b` during react */
     int32_t    *cellOf;       /* [capacity] scratch for counting sort */
+    int32_t    *sortHist;     /* [sortThreads][FIELD_CELLS] per-thread histograms / offsets */
+    int32_t    *sortBlock;    /* [sortThreads+1] per-block sums for the parallel prefix */
+    int32_t    *sortRun;      /* [FIELD_CELLS] per-cell running offsets for the parallel prefix */
+    int         sortThreads;  /* threads the histograms were sized for */
 
     /* react → commit scratch (indexed by sorted position in b / by cell) */
     uint8_t    *alive;

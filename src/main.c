@@ -25,7 +25,9 @@ static void PrintUsage(void) {
            "  --bench       headless benchmark, then exit\n"
            "  --ticks N     benchmark ticks (default 1000)\n"
            "  --warmup N    benchmark warmup ticks (default 600)\n"
-           "  --chains N    chain capacity (default %d)\n", DEFAULT_CHAIN_CAP);
+           "  --chains N    chain capacity (default %d)\n"
+           "  --report N    bench: print a progress line every N ticks\n"
+           "  --set k=v     override a parameter, repeatable (e.g. --set copy=8)\n", DEFAULT_CHAIN_CAP);
 }
 
 /* Parse "--name value" integer argument; returns 1 if consumed. */
@@ -37,7 +39,9 @@ static int ArgInt(int argc, char **argv, int *i, const char *name, long long *ou
 }
 
 int main(int argc, char **argv) {
-    BenchArgs bench = { 1000, 600, 0, DEFAULT_CHAIN_CAP, 42 };
+#define MAX_SETS 32
+    const char *sets[MAX_SETS];
+    BenchArgs bench = { 1000, 600, 0, DEFAULT_CHAIN_CAP, 42, 0, sets, 0 };
     bool runBench = false;
     long long v;
 
@@ -48,6 +52,9 @@ int main(int argc, char **argv) {
         else if (ArgInt(argc, argv, &i, "--ticks", &v))    bench.ticks = (int)v;
         else if (ArgInt(argc, argv, &i, "--warmup", &v))   bench.warmup = (int)v;
         else if (ArgInt(argc, argv, &i, "--chains", &v))   bench.chainCap = (int)v;
+        else if (ArgInt(argc, argv, &i, "--report", &v))   bench.report = (int)v;
+        else if (strcmp(argv[i], "--set") == 0 && i + 1 < argc && bench.setCount < MAX_SETS)
+            sets[bench.setCount++] = argv[++i];
         else { PrintUsage(); return strcmp(argv[i], "--help") == 0 ? 0 : 2; }
     }
     if (runBench) return BenchRun(&bench);
@@ -59,6 +66,13 @@ int main(int argc, char **argv) {
     if (bench.chainCap < 1) { PrintUsage(); return 2; }
     Simulation *sim = SimCreate(bench.seed, bench.chainCap);
     if (!sim) { fprintf(stderr, "Out of memory\n"); return 1; }
+    for (int i = 0; i < bench.setCount; i++) {
+        if (!SimSetParam(sim, sets[i])) {
+            fprintf(stderr, "bad --set '%s'\n", sets[i]);
+            SimDestroy(sim);
+            return 2;
+        }
+    }
 
     SetConfigFlags(FLAG_WINDOW_RESIZABLE);
     InitWindow(WINDOW_WIDTH, WINDOW_HEIGHT, WINDOW_TITLE);

@@ -1,6 +1,8 @@
 #pragma once
 
+#include <stdbool.h>
 #include <stdint.h>
+#include <stdio.h>
 #include "env.h"
 #include "chain.h"
 #include "history.h"
@@ -58,3 +60,10 @@ void SimResetProfile(Simulation *s);
 
 /* Short phase name */
 const char *SimPhaseName(SimPhase p);
+
+/* Set a named float parameter from "name=value" (e.g. "copy=8").
+   Returns false for an unknown name or a malformed value. */
+bool SimSetParam(Simulation *s, const char *assignment);
+
+/* Print all named parameters as "name=value" pairs on one line. */
+void SimPrintParams(const Simulation *s, FILE *out);
