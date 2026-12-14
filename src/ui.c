@@ -108,8 +108,10 @@ static void DrawChainsTab(Simulation *s, int px, int py, int panelX, int panelW)
         py += 13;
     }
     float inv = 1.0f / FIXED_DT;
-    DrawText(TextFormat("per s: new %.0f  break %.0f  copy rep %.0f / other %.0f",
-                        cs->ev.dimers * inv, cs->ev.breaks * inv,
+    DrawText(TextFormat("per s: new %.0f  break %.0f  fray %.0f",
+                        cs->ev.dimers * inv, cs->ev.breaks * inv, cs->ev.frays * inv),
+             px, py, 10, (Color){ 170, 190, 210, 255 }); py += 13;
+    DrawText(TextFormat("copies/s: replicase %.0f / other %.0f",
                         cs->ev.copiesReplicase * inv, cs->ev.copiesOther * inv),
              px, py, 10, (Color){ 170, 190, 210, 255 }); py += 13;
     if (cs->ev.dropped)
@@ -122,6 +124,7 @@ static void DrawChainsTab(Simulation *s, int px, int py, int panelX, int panelW)
     p->elongRate  = LogSlider(px, py, panelW, "Grow /M",   p->elongRate, 1e-6f, 1e-2f); py += 17;
     p->breakRate  = LogSlider(px, py, panelW, "Break",     p->breakRate, 1e-4f, 1e-1f); py += 17;
     p->lightBreak = Slider(px, py, panelW, "UV break", TextFormat("%.1fx", p->lightBreak), p->lightBreak, 0.0f, 10.0f); py += 17;
+    p->fray       = LogSlider(px, py, panelW, "Fray",      p->fray,      1e-4f, 1e-1f); py += 17;
     p->copyRate   = LogSlider(px, py, panelW, "Copy",      p->copyRate,  0.01f, 50.0f);  py += 17;
     p->selfCopy   = Slider(px, py, panelW, "Self copy", TextFormat("%.2f", p->selfCopy), p->selfCopy, 0.0f, 1.0f); py += 17;
     p->mutation   = LogSlider(px, py, panelW, "Mutation",  p->mutation,  1e-4f, 0.3f);   py += 17;

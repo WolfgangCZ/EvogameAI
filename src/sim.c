@@ -102,6 +102,7 @@ static const ParamDef s_params[] = {
     SP("grow",       chains.p.elongRate),
     SP("break",      chains.p.breakRate),
     SP("uvBreak",    chains.p.lightBreak),
+    SP("fray",       chains.p.fray),
     SP("copy",       chains.p.copyRate),
     SP("selfCopy",   chains.p.selfCopy),
     SP("mutation",   chains.p.mutation),

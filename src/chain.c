@@ -29,7 +29,7 @@ static int      s_motifLen[MOTIF_COUNT];
 /* Row statistics layout */
 enum {
     RS_DIMERS = 0, RS_ELONG, RS_BREAKS, RS_COPY_REP, RS_COPY_OTHER, RS_MUTANTS,
-    RS_SYNTH, RS_DROPPED, RS_DN, RS_DM, RS_DL, RS_OUT, RS_LETTERS,
+    RS_SYNTH, RS_DROPPED, RS_FRAY, RS_DN, RS_DM, RS_DL, RS_OUT, RS_LETTERS,
     RS_ABIL,                                  /* ABIL_COUNT * 2 entries follow */
     RS_COUNT = RS_ABIL + ABIL_COUNT * 2
 };
@@ -95,6 +95,7 @@ void ChainParamsDefault(ChainParams *p) {
     p->elongRate  = 1.5e-4f;
     p->breakRate  = 0.002f;
     p->lightBreak = 1.0f;
+    p->fray       = 0.004f;
     p->copyRate   = 5.0f;
     p->selfCopy   = 0.1f;
     p->mutation   = 0.01f;
@@ -393,6 +394,24 @@ void ChainReact(ChainSys *cs, Env *e, uint32_t tick) {
                     }
                     continue;   /* one event per chain per tick */
                 }
+                /* End fraying: a terminal letter falls off (either end), back to N */
+                float pf = p->fray * dt * 2.0f;
+                if (qs) pf *= qs == 2 ? p->stabilizer : 0.5f * (1.0f + p->stabilizer);
+                if (RngFloat(&r) < pf) {
+                    n++;
+                    if (len - 1 < CHAIN_MIN_LEN) {
+                        cs->alive[k] = 0;
+                        n += len - 1;
+                    } else {
+                        uint64_t ns = (RngU32(&r) & 1u) ? (seq >> 2) : (seq & LenMask(len - 1));
+                        b->seq[k]  = ns;
+                        b->len[k]  = (uint8_t)(len - 1);
+                        b->abil[k] = ChainAbilities(ns, len - 1);
+                        out++;
+                    }
+                    rs[RS_FRAY]++;
+                    continue;   /* one event per chain per tick */
+                }
                 out++;   /* survives */
 
                 /* Elongation: picks up a random letter from local monomer */
@@ -527,6 +546,7 @@ void ChainCommit(ChainSys *cs, Env *e, uint32_t tick) {
     cs->ev.mutants         = sum[RS_MUTANTS];
     cs->ev.synth           = sum[RS_SYNTH];
     cs->ev.dropped         = sum[RS_DROPPED];
+    cs->ev.frays           = sum[RS_FRAY];
     cs->fieldDelta[FIELD_N] = sum[RS_DN];
     cs->fieldDelta[FIELD_M] = sum[RS_DM];
     cs->fieldDelta[FIELD_L] = sum[RS_DL];

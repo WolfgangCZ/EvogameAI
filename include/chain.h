@@ -37,6 +37,8 @@ typedef struct {
     float elongRate;      /* letters added per chain per second per M unit */
     float breakRate;      /* breaks per bond per second */
     float lightBreak;     /* extra breakage factor at full light (UV damage) */
+    float fray;           /* letters lost per chain end per second (back to N); makes
+                             chains persist only where monomer is rich enough to regrow */
     float copyRate;       /* letters copied per second by an exact replicase */
     float selfCopy;       /* factor when a replicase picks itself as template (D3) */
     float mutation;       /* per-letter copy error probability */
@@ -67,6 +69,7 @@ typedef struct {
     int64_t mutants;          /* copies with at least one error */
     int64_t synth;            /* M→L conversions by synthases */
     int64_t dropped;          /* births blocked by capacity */
+    int64_t frays;            /* letters lost from chain ends */
 } ChainEvents;
 
 /* Chain system state */
