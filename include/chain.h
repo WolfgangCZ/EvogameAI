@@ -64,6 +64,8 @@ typedef struct {
     float jiggle;         /* Brownian step of a 2-letter chain, tiles per sqrt(second);
                              scaled by sqrt(2/len): bigger molecules move less */
     float sink;           /* sinking speed, tiles per second */
+    float thermo;         /* thermophoresis: free chains drift toward cooler water at
+                             thermo × length × |temperature gradient| tiles per second */
 } ChainParams;
 
 /* Structure-of-arrays chain storage */

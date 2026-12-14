@@ -125,6 +125,24 @@ static void BuildPlume(Env *e) {
     }
 }
 
+/* Central-difference gradients of the static heat-map parts (x wraps, y
+   one-sided at the walls), so thermophoresis needs no per-chain math beyond
+   a few multiplies. */
+static void BuildHeatGradients(Env *e) {
+    for (int y = 0; y < FIELD_H; y++) {
+        int yn = y > 0 ? y - 1 : y, ys = y < FIELD_H - 1 ? y + 1 : y;
+        float dy = (float)(ys - yn);
+        for (int x = 0; x < FIELD_W; x++) {
+            int c  = y * FIELD_W + x;
+            int xe = y * FIELD_W + (x == FIELD_W - 1 ? 0 : x + 1);
+            int xw = y * FIELD_W + (x == 0 ? FIELD_W - 1 : x - 1);
+            e->plumeGx[c] = 0.5f * (e->plume[xe] - e->plume[xw]);
+            e->plumeGy[c] = (e->plume[ys * FIELD_W + x] - e->plume[yn * FIELD_W + x]) / dy;
+            e->lightGy[c] = (e->light[ys * FIELD_W + x] - e->light[yn * FIELD_W + x]) / dy;
+        }
+    }
+}
+
 /* Currents from a stream function ψ on tile corners → exactly divergence-free
    face flows. ψ = 0 on surface and floor, so no flow crosses the walls.
    Each vent drives a rising plume with return flow on both sides; a weak
@@ -193,10 +211,13 @@ bool EnvCreate(Env *e, uint64_t seed) {
     e->light    = malloc(sizeof(float) * FIELD_TILES);
     e->vent     = malloc(sizeof(float) * FIELD_TILES);
     e->plume    = malloc(sizeof(float) * FIELD_TILES);
+    e->plumeGx  = malloc(sizeof(float) * FIELD_TILES);
+    e->plumeGy  = malloc(sizeof(float) * FIELD_TILES);
+    e->lightGy  = malloc(sizeof(float) * FIELD_TILES);
     e->faceE    = malloc(sizeof(float) * FIELD_TILES);
     e->faceS    = malloc(sizeof(float) * FIELD_TILES);
     e->rowStats = malloc(sizeof(int64_t) * FIELD_H * STATS_STRIDE);
-    ok = ok && e->light && e->vent && e->plume && e->faceE && e->faceS && e->rowStats;
+    ok = ok && e->light && e->vent && e->plume && e->plumeGx && e->plumeGy && e->lightGy && e->faceE && e->faceS && e->rowStats;
     if (!ok) {
         EnvDestroy(e);
         return false;
@@ -207,6 +228,7 @@ bool EnvCreate(Env *e, uint64_t seed) {
     BuildLight(e, &rng);
     BuildVents(e, &rng);
     BuildPlume(e);
+    BuildHeatGradients(e);
     BuildCurrents(e, &rng);
 
     for (int c = 0; c < FIELD_TILES; c++) {
@@ -222,7 +244,7 @@ void EnvDestroy(Env *e) {
     if (!e) return;
     for (int f = 0; f < FIELD_COUNT; f++) free(e->field[f]);
     for (int f = 0; f < FIELD_COUNT; f++) free(e->out[f]);
-    free(e->light); free(e->vent); free(e->plume); free(e->faceE); free(e->faceS); free(e->rowStats);
+    free(e->light); free(e->vent); free(e->plume); free(e->plumeGx); free(e->plumeGy); free(e->lightGy); free(e->faceE); free(e->faceS); free(e->rowStats);
     memset(e, 0, sizeof(*e));
 }
 

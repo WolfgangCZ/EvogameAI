@@ -92,6 +92,7 @@ At most one of the "change" events (break or fray) happens to a chain per tick.
 | **Separation** (paired chains) | A paired strand comes free with chance `melt` × heat^`meltExp` per second, heat = the tile's local temperature: hot vent plumes separate duplexes within a second, cool open water keeps them for minutes | `melt` 0.05, `meltExp` 6 |
 | **Synthesis** (synthase only) | One M becomes L | `synth` 1 |
 | **Movement** | Carried by the current, plus a random Brownian jiggle. Longer chains jiggle less (step ∝ √(2/length)). Optional sinking | `jiggle` 0.5, `sink` 0 |
+| **Thermophoresis** (free chains) | Drift toward cooler water, speed = `thermo` × length × temperature gradient (max 0.5 tile per tick). Long chains collect at the cool edges of warm vent plumes and below the sun-warmed surface: concentrated, and close to the heat that separates paired strands (thermal trap, Braun & Libchaber 2002) | `thermo` 0.3 |
 
 #### Copying in detail (how replication and evolution happen)
 1. A replicase picks a **random chain in its own tile** as the template. It may pick itself.

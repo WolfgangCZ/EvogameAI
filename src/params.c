@@ -54,6 +54,7 @@ static const ParamDef s_params[] = {
 
     P("synth",      "Synthase",   PG_CHAIN_OTHER, chains.p.synthRate, 0.01f, 20.0f, PARAM_LOG),
     P("ligase",     "Ligase",     PG_CHAIN_OTHER, chains.p.ligase,    0.0f,  20.0f, 0),
+    P("thermo",     "Thermophor.",PG_CHAIN_OTHER, chains.p.thermo,    0.0f,  5.0f,  0),
     P("jiggle",     "Jiggle",     PG_CHAIN_OTHER, chains.p.jiggle,    0.0f,  3.0f,  0),
     P("sink",       "Sink",       PG_CHAIN_OTHER, chains.p.sink,      -1.0f, 1.0f,  0),
 

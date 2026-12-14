@@ -81,6 +81,8 @@ typedef struct {
     float   *light;      /* [FIELD_TILES] 0..1, surface-lit, fades with depth */
     float   *vent;       /* [FIELD_TILES] 0..1, vent source strength */
     float   *plume;      /* [FIELD_TILES] 0..1, warm water rising above vents (heat map shape) */
+    float   *plumeGx, *plumeGy;  /* [FIELD_TILES] gradient of plume per tile (thermophoresis) */
+    float   *lightGy;            /* [FIELD_TILES] vertical gradient of light per tile */
     float   *faceE;      /* [FIELD_TILES] flow through east face, tiles/s at strength 1 */
     float   *faceS;      /* [FIELD_TILES] flow through south (lower) face */
     int      ventX[ENV_VENT_COUNT];

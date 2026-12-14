@@ -315,6 +315,11 @@ Complementary copying makes replication two-step and slower, strongly couples it
 
 **2-hour run** (complement on, no seeding, 432k ticks): no exact replicase ever appeared (partials 0–5). With complement off replicators ignite by ~1000 s. Decision (user): `complement` **off by default**; the mechanism stays available (`--set complement=1`). Next: thermophoresis (thermal traps).
 
+### Step 3g — Thermophoresis
+- Free chains drift down the local temperature gradient: `thermo` × length × ∇heat (static plume/light gradients precomputed; per tick only global factors). Cost: ch.move 0.062 → 0.089 ms (6 threads)
+- Complement on, no seeding, 20 min: thermo 0.3 / 1 / 3 → no exact replicase in any; densest tiles 9–11 chains near the surface (chains live in the lit band, avg length 3; open water has no pores to trap them)
+- Diagnosis: the first complementary replicase cannot arise (near-miss replicases only make inert minus strands). Candidate: non-enzymatic template copying
+
 ## Perf: fused transport (user suggestion) ✅
 - All three fields in one pass (2 parallel regions/tick instead of 6), current weights computed once per tile, split of T via one reciprocal instead of 4 × 64-bit divisions (exact fix-up keeps the sum = T), outflows stored interleaved (16 B per tile per field), `schedule(dynamic, 4)`
 - GCC 15, spontaneous run, `--warmup 30000 --ticks 2000`:

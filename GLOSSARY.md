@@ -145,6 +145,9 @@ Rounding a fractional amount up or down at random, with the probability of round
 ### Template replication
 Copying a chain by pairing complementary units onto it, one by one (A↔U, G↔C in RNA). Copy errors are mutations. In real chemistry this needs a catalyst; in our model, a "replicase" chain.
 
+### Thermophoresis (thermal trap)
+Molecules drift along a temperature gradient, long ones (RNA, DNA) toward the cold side. In narrow rock pores next to a hot spot, convection plus thermophoresis piles nucleic acids up thousands of times and cycles them between hot and cold (Braun & Libchaber 2002; Mast & Braun 2010). In this sim free chains drift down the local temperature gradient, faster when longer (`thermo`).
+
 ### Tile
 One square of the world grid (512 × 256 tiles). Each tile holds the N/M/L amounts, light, vent strength and current, and chains interact only with the chains in their own tile. We say *tile* instead of *grid cell* because **cell** is reserved for biological cells (vesicles/protocells, from step 3 on). In code: `FIELD_TILES`, `TILE_PX`, `tileStart`, `TileIndex()`.
 
