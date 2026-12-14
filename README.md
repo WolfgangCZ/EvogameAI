@@ -22,6 +22,8 @@ winget install BrechtSanders.WinLibs.POSIX.UCRT   # gcc + mingw32-make (MinGW-w6
 .\build.ps1 -Clean     # wipe build folder, rebuild from scratch
 .\build.ps1 -Run       # build + start;  -Bench: build + headless benchmark
 ```
+The script picks the first 64-bit GCC ≥ 8 it finds (PATH, then MSYS2 `C:\msys64\{ucrt64,mingw64}`, WinLibs, `C:\mingw64`) and skips the old 32-bit MinGW.org (`C:\MinGW`, GCC 6), which can't build raylib. Force one with `.\build.ps1 -Gcc C:\path\to\gcc.exe`.
+
 If PowerShell refuses to run scripts: `powershell -ExecutionPolicy Bypass -File build.ps1`.
 
 **Manual / other platforms:**
