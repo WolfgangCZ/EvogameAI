@@ -135,7 +135,8 @@ Grid query verified against brute force: 200k random queries (wrap edges, cones 
 # Primordial Soup rewrite (2026-12-14)
 Creature/NN simulation replaced (last version: commit `b2dbd8f`). Design: [DESIGN.md](DESIGN.md), decisions D1–D6.
 
-## Step 1 — Environment ⏳ awaiting user test
+## Step 1 — Environment ✅
+User manual test (2026-12-14): window runs, views and currents work.
 - Side-view water column, 512×256 field grid (131k cells): wraps horizontally, walls at surface and floor
 - Integer fields N (nutrient), M (monomer), L (lipid); 256 units of N per cell at start (33.5M total)
 - Static maps: light (exponential with depth × horizontal variation), 4 floor vents (Gaussian), currents from a stream function (rising vent plumes + background circulation, divergence-free by construction, no flow through walls)
