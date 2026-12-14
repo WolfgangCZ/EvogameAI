@@ -16,7 +16,7 @@
 
 /* ── Camera ──────────────────────────────────────────────────── */
 #define CAMERA_ZOOM_MIN  0.25f
-#define CAMERA_ZOOM_MAX  16.0f
+#define CAMERA_ZOOM_MAX  64.0f
 #define CAMERA_ZOOM_STEP 0.12f
 
 /* ── Environment defaults (all runtime-tunable in EnvParams) ─── */

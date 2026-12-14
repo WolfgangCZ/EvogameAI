@@ -249,7 +249,7 @@ static void DrawChainGlyphs(const Simulation *s, Camera2D cam, int vpW, int vpH)
                 DrawPoly(p, 6, r, 0.0f, col);
                 if (exact) DrawPolyLinesEx(p, 6, r + 2.0f * ringW, 0.0f, ringW, dup ? GRAY : WHITE);
                 if (dup)   /* paired: a bar across (the partner strand) */
-                    DrawLineEx((Vector2){ p.x - r, p.y }, (Vector2){ p.x + r, p.y }, 2.0f * ringW,
+                    DrawLineEx((Vector2){ p.x - r, p.y }, (Vector2){ p.x + r, p.y }, fmaxf(2.0f * ringW, 0.25f * r),
                                (Color){ 220, 200, 255, 220 });
             }
         }
