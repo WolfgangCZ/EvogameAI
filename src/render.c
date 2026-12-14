@@ -36,6 +36,7 @@ static inline float Norm(int32_t a, float invMax) {
 static void FillPixels(Renderer *r, const Simulation *s, int mode) {
     const Env *e = &s->env;
     const ChainSys *cs = &s->chains;
+    const VesSys *vs = &s->ves;
     float inv[FIELD_COUNT];
     for (int f = 0; f < FIELD_COUNT; f++) inv[f] = 1.0f / fmaxf(r->fieldMax[f], 1.0f);
 
@@ -54,6 +55,7 @@ static void FillPixels(Renderer *r, const Simulation *s, int mode) {
 
             float lt = e->light[c], vt = e->vent[c];
             int   cs0 = cs->tileStart[c], ncs = cs->tileStart[c + 1] - cs0;
+            int   vs0 = vs->tileStart[c], nvs = vs->tileStart[c + 1] - vs0;
             Color px;
             switch (mode) {
             case VIEW_NUTRIENT: { float t = Norm(n, inv[FIELD_N]); px = (Color){ U8(200 * t), U8(150 * t), U8(100 * t), 255 }; } break;
@@ -88,6 +90,27 @@ static void FillPixels(Renderer *r, const Simulation *s, int mode) {
                 }
                 px = (Color){ U8(R), U8(G), U8(B), 255 };
             } break;
+            case VIEW_VESICLES: {
+                /* Dim backdrop; vesicles: membrane yellow, contents tint the hue */
+                float sl = sqrtf(lt);
+                float R = 4 + 14 * sl, G = 8 + 30 * sl, B = 18 + 45 * sl;
+                float tc = fminf(sqrtf((float)ncs / 8.0f), 1.0f) * 30.0f;   /* faint free chains */
+                R += tc; G += tc; B += tc;
+                if (nvs > 0) {
+                    uint8_t ab = 0;
+                    int filled = 0;
+                    for (int v = vs0; v < vs0 + nvs; v++) {
+                        ab |= vs->a.abil[v];
+                        filled += vs->a.nChains[v] > 0;
+                    }
+                    R = 150; G = 130; B = 60;                               /* empty: dull yellow */
+                    if (filled) { R = 230; G = 210; B = 120; }
+                    if (ABIL_Q(ab, ABIL_STABILIZER)) { B = 255; }
+                    if (ABIL_Q(ab, ABIL_SYNTHASE))   { R = 255; G = 240; B = 40; }
+                    if (ABIL_Q(ab, ABIL_REPLICASE))  { R = 255; G = 70;  B = 70; }
+                }
+                px = (Color){ U8(R), U8(G), U8(B), 255 };
+            } break;
             default: {  /* composite */
                 float tn = Norm(n, inv[FIELD_N]), tm = Norm(m, inv[FIELD_M]), tl = Norm(l, inv[FIELD_L]);
                 float sl = sqrtf(lt);
@@ -96,6 +119,7 @@ static void FillPixels(Renderer *r, const Simulation *s, int mode) {
                 float B = 28 + 80 * sl + 25 * tn + 70  * tm + 30  * tl + 20  * vt;
                 float tc = fminf(sqrtf((float)ncs / 8.0f), 1.0f) * 90.0f;   /* chains: faint white */
                 R += tc; G += tc; B += tc;
+                if (nvs > 0) { R += 120; G += 90; B -= 10; }                 /* vesicles: warm tint */
                 px = (Color){ U8(R), U8(G), U8(B), 255 };
             } break;
             }
@@ -197,6 +221,34 @@ static void DrawChainGlyphs(const Simulation *s, Camera2D cam, int vpW, int vpH)
     }
 }
 
+/* Vesicle membranes as circles, fill tinted by contents. Culled to the view;
+   vesicles are few compared to chains, so a linear pass is fine. */
+static void DrawVesicles(const Simulation *s, Camera2D cam, int vpW, int vpH) {
+    const VesSys *vs = &s->ves;
+    Vector2 w0 = GetScreenToWorld2D((Vector2){ 0, 0 }, cam);
+    Vector2 w1 = GetScreenToWorld2D((Vector2){ (float)vpW, (float)vpH }, cam);
+    float ringW = fmaxf(1.2f / cam.zoom, 0.08f * TILE_PX);
+    int segs = cam.zoom * TILE_PX >= 12.0f ? 24 : 12;
+    for (int i = 0; i < vs->count; i++) {
+        float r = vs->a.r[i] * TILE_PX;
+        float y = vs->a.y[i] * TILE_PX;
+        if (y + r < w0.y || y - r > w1.y) continue;
+        for (int k = -1; k <= 1; k++) {
+            float x = vs->a.x[i] * TILE_PX + (float)k * WORLD_PX_W;
+            if (x + r < w0.x || x - r > w1.x) continue;
+            uint8_t ab = vs->a.abil[i];
+            Color fill = { 200, 190, 120, 40 };
+            if (ABIL_Q(ab, ABIL_STABILIZER)) fill = (Color){ 90, 140, 255, 70 };
+            if (ABIL_Q(ab, ABIL_SYNTHASE))   fill = (Color){ 245, 215, 60, 80 };
+            if (ABIL_Q(ab, ABIL_REPLICASE))  fill = (Color){ 255, 70, 70, 90 };
+            if (vs->a.nChains[i] == 0) fill.a = 15;
+            Vector2 c = { x, y };
+            DrawCircleSector(c, r, 0.0f, 360.0f, segs, fill);
+            DrawRing(c, r - ringW, r, 0.0f, 360.0f, segs, (Color){ 240, 210, 110, 230 });
+        }
+    }
+}
+
 void RenderWorld(Renderer *r, const Simulation *s, const SimSettings *st, Camera2D cam,
                  int vpW, int vpH) {
     FillPixels(r, s, st->viewMode);
@@ -219,5 +271,6 @@ void RenderWorld(Renderer *r, const Simulation *s, const SimSettings *st, Camera
     }
 
     if (cam.zoom >= GLYPH_MIN_ZOOM && st->showGlyphs) DrawChainGlyphs(s, cam, vpW, vpH);
+    if (cam.zoom >= VES_MIN_ZOOM && st->showVesicles) DrawVesicles(s, cam, vpW, vpH);
     if (st->showCurrents) DrawCurrents(&s->env, s->env.p.currentStrength);
 }

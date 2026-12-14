@@ -57,6 +57,7 @@ typedef struct {
     uint64_t *seq;
     uint8_t  *len;
     uint8_t  *abil;       /* cached ability qualities (ABIL_Q) */
+    int32_t  *ves;        /* enclosing vesicle index, -1 = free in the water */
 } ChainArrays;
 
 /* Per-tick event counters (for stats/charts) */
@@ -70,6 +71,10 @@ typedef struct {
     int64_t synth;            /* M→L conversions by synthases */
     int64_t dropped;          /* births blocked by capacity */
     int64_t frays;            /* letters lost from chain ends */
+    int64_t vesFormed;        /* vesicle events (counted here: they happen in ChainReact) */
+    int64_t vesDivided;
+    int64_t vesBurst;
+    int64_t vesDropped;       /* vesicle births blocked by capacity */
 } ChainEvents;
 
 /* Chain system state */
@@ -80,12 +85,15 @@ typedef struct {
     ChainArrays a;            /* live chains, sorted by tile after commit */
     ChainArrays b;            /* scratch: sorted copy during react */
 
-    int32_t    *tileStart;    /* [FIELD_TILES+1] chains of tile c in `a` after commit */
-    int32_t    *sortStart;    /* [FIELD_TILES+1] same for `b` during react */
-    int32_t    *tileOf;       /* [capacity] scratch for counting sort */
-    int32_t    *sortHist;     /* [sortThreads][FIELD_TILES] per-thread histograms / offsets */
+    int32_t    *tileStart;    /* [FIELD_TILES+1] chains of tile c in `a` after commit
+                                 (free chains of c, then chains of vesicles whose home is c) */
+    int32_t    *sortStart;    /* [maxKeys+1] chains of sort key k in `b` during react:
+                                 key = tile for free chains, FIELD_TILES + vesicle b-index if enclosed */
+    int32_t     maxKeys;      /* FIELD_TILES + vesicle capacity */
+    int32_t    *tileOf;       /* [capacity] sort key scratch */
+    int32_t    *sortHist;     /* [sortThreads][maxKeys] per-thread histograms / offsets */
     int32_t    *sortBlock;    /* [sortThreads+1] per-block sums for the parallel prefix */
-    int32_t    *sortRun;      /* [FIELD_TILES] per-tile running offsets for the parallel prefix */
+    int32_t    *sortRun;      /* [maxKeys] per-key running offsets for the parallel prefix */
     int         sortThreads;  /* threads the histograms were sized for */
 
     /* react → commit scratch (indexed by sorted position in b / by tile) */
@@ -93,6 +101,8 @@ typedef struct {
     uint64_t   *childSeq;
     uint8_t    *childLen;
     uint8_t    *dimer;        /* per tile: 0 = none, else 0x10 | 4-bit sequence */
+    int32_t    *vtag;         /* [capacity] vesicle tag of the survivor (VTAG_*, vesicle.h) */
+    int32_t    *ctag;         /* [capacity] vesicle tag of the child */
 
     /* per-row scratch */
     int64_t    *rowStats;     /* [FIELD_H][ROW_STATS] */
@@ -101,6 +111,7 @@ typedef struct {
     /* statistics (last tick) */
     ChainEvents ev;
     int64_t     letters;      /* matter held in chains */
+    int64_t     enclosed;     /* chains inside vesicles */
     int32_t     withAbility[ABIL_COUNT][2];  /* [ability][partial, exact] chain counts */
     int64_t     fieldDelta[FIELD_COUNT];     /* net change chains caused in fields this tick */
 } ChainSys;
@@ -108,24 +119,31 @@ typedef struct {
 /* Defaults for chain parameters */
 void ChainParamsDefault(ChainParams *p);
 
-/* Allocate storage for `capacity` chains. Returns false on OOM (freed). */
-bool ChainSysCreate(ChainSys *cs, int capacity);
+/* Allocate storage for `capacity` chains; `vesCapacity` sizes the sort keys
+   for enclosed chains. Returns false on OOM (freed). */
+bool ChainSysCreate(ChainSys *cs, int capacity, int vesCapacity);
 
 /* Free storage. Safe on zeroed struct. */
 void ChainSysDestroy(ChainSys *cs);
 
-/* Move chains: currents, Brownian jiggle, sinking; walls at surface/floor. Parallel. */
-void ChainMove(ChainSys *cs, const Env *e, uint32_t tick);
+struct VesSys;
 
-/* Sort chains by field tile into the scratch buffer. */
-void ChainSort(ChainSys *cs);
+/* Move chains: free ones with currents, Brownian jiggle, sinking (walls at
+   surface/floor); enclosed ones follow their vesicle and stay inside it. Parallel. */
+void ChainMove(ChainSys *cs, const Env *e, const struct VesSys *vs, uint32_t tick);
 
-/* Per-tile chemistry: polymerization, elongation, breakage, copying, synthesis.
-   Modifies the env fields of each tile. Parallel over rows. */
-void ChainReact(ChainSys *cs, Env *e, uint32_t tick);
+/* Sort chains into the scratch buffer by key: tile (free) or vesicle (enclosed). */
+void ChainSort(ChainSys *cs, const struct VesSys *vs);
 
-/* Write survivors and newborns back in tile order; update stats. */
-void ChainCommit(ChainSys *cs, Env *e, uint32_t tick);
+/* Per-tile chemistry, parallel over rows. For each tile: vesicle formation,
+   free-chain chemistry on the tile's pools, then each vesicle of the tile
+   (exchange, uptake, decay, burst/divide) and its chains on the vesicle's
+   internal pool. Everything a tile touches belongs to that tile. */
+void ChainReact(ChainSys *cs, struct VesSys *vs, Env *e, uint32_t tick);
+
+/* Write survivors and newborns back in tile order (after VesCommit, which
+   provides the new vesicle indices); update chain and vesicle content stats. */
+void ChainCommit(ChainSys *cs, struct VesSys *vs, uint32_t tick);
 
 /* Ability bits for a sequence (motif scan, allows one mismatch). */
 uint8_t ChainAbilities(uint64_t seq, int len);

@@ -5,8 +5,9 @@
 #include "raylib.h"
 #include "sim.h"
 
-/* Inspector: a floating window showing one field tile and its chains, with
-   an optionally selected chain that is followed while the simulation runs.
+/* Inspector: a floating window showing one field tile (its vesicles and
+   chains) or one selected vesicle (its contents), plus an optionally selected
+   chain. Selections are followed while the simulation runs.
    UI module: reads the simulation, never changes it. */
 typedef struct {
     bool      open;
@@ -16,6 +17,11 @@ typedef struct {
     int       len;
     float     x, y;          /* its last known position, tiles */
     bool      lost;          /* no matching chain found near the last position */
+    bool      hasVes;        /* a vesicle is selected */
+    uint64_t  vesId;         /* its id (kept by the parent on division) */
+    float     vx, vy;        /* its last known center, tiles */
+    int       vesIdx;        /* its current index in the vesicle arrays */
+    bool      vesLost;       /* burst, or moved out of the search range */
     long long lastTick;      /* sim tick of the last follow update */
     Rectangle win;           /* window rectangle, screen px */
     bool      dragging;
@@ -27,7 +33,7 @@ typedef struct {
 void InspectorInit(Inspector *in);
 
 /* Left click in the world at `worldPx` (render units). Selects the tile and,
-   when zoomed in far enough to see glyphs, the chain under the cursor. */
+   when zoomed in far enough, the chain or vesicle under the cursor. */
 void InspectorPick(Inspector *in, const Simulation *s, Vector2 worldPx, float zoom);
 
 /* Track the selected chain after the simulation advanced. Call once per frame.

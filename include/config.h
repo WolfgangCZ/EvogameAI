@@ -29,6 +29,7 @@
 
 /* ── Chains ──────────────────────────────────────────────────── */
 #define DEFAULT_CHAIN_CAP  2000000     /* override with --chains N */
+#define DEFAULT_VES_CAP     200000     /* override with --vesicles N */
 
 /* ── Simulation ──────────────────────────────────────────────── */
 #define FIXED_DT  (1.0f / 60.0f)       /* every tick advances exactly this */

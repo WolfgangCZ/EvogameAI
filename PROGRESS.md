@@ -222,6 +222,29 @@ Matter conservation OK in all runs.
 
 **Verification:** builds without warnings in project sources; `--preset` round trip and error path checked; window starts. Interaction to be tested by the user.
 
-## Step 3 — Vesicles 🔲
+## Step 3 — Vesicles ⏳ mechanics done, tuning open, awaiting user test
+- `vesicle.c/.h`: SoA vesicles (x, y, r, lipid, internal M, id, generation, contents count); parallel move, tile-sorted, row-ordered commit; ids stable across divisions
+- Chains get a `ves` index; enclosed chains sort under key FIELD_TILES + vesicle, so each vesicle's chains are contiguous and processed by the row that owns the vesicle's tile (race-free, deterministic)
+- Rules: formation from tile L, capture, M permeability, osmotic lipid uptake, synthase → membrane, decay, division (random split of chains), burst, short-chain leak
+- Seed tool can wrap seeded chains in a new vesicle; `--vesicles N`, `--protocells N`, `--protoseq S` in bench
+- UI: VESICLES tab (stats, sliders, charts), view 7, vesicle circles at zoom ≥ 1.5, inspector lists vesicles and their chains
+- Determinism: 1 vs 20 threads bit-identical; matter conservation OK in every run
+
+**Perf** (Release, 6 threads, ~250k chains + ~6k vesicles): 4.7 ms/tick, of which ves.move 0.26, ves.commit 0.09 ms.
+
+**Tuning experiments** (100 protocells of `ACDBBACDCCABDBDADB`, 20 min sim):
+
+| Run | Change | Result |
+|---|---|---|
+| A | spontaneous only | ~14k almost empty vesicles, 26 div/s from environmental lipid |
+| B | protocells, no osmotic | 2,595 with replicase at 100 s → extinct by 600 s |
+| C | osmotic K=5 | 2,101 → extinct ~800 s; empty vesicles settle ~5.8k, ~1 div/s |
+| D–H | + less synth / divide 3 / lower uptake / lower mutation | all extinct by 600–800 s; "other" copies 10–30× replicase copies inside |
+| I | + leak ≤4 letters 0.5/s (default) | extinct ~1100 s |
+| J | leak ≤6 letters 2/s | **~700–900 vesicles keep replicases at 1100 s**, but synthase genes are lost; released replicases push free chains to ~1M |
+| K | leak ≤8 letters 1/s, uptake 0.005 | extinct ~1100 s |
+
+**Known limitation:** seeded protocells don't yet persist as self-sustaining lineages under the defaults. Main cause is tag parasites inside; the synthase gene is lost to mutation/weak selection.
+
 ## Step 4 — Energy capture 🔲
 ## Step 5 — Multicellularity 🔲

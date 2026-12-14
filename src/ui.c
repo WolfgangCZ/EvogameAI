@@ -179,6 +179,38 @@ static void ChainsTab(Lay *L, Simulation *s) {
     }
 }
 
+static void VesiclesTab(Lay *L, Simulation *s) {
+    const VesSys *vs = &s->ves;
+    const ChainSys *cs = &s->chains;
+    const Color kMem = { 240, 210, 110, 255 }, c = { 170, 190, 210, 255 };
+    if (Section(L, 12, "Vesicle statistics")) {
+        Text(L, TextFormat("Vesicles %d / %d   enclosed chains %lld", vs->count, vs->capacity,
+                           (long long)vs->enclosed), 11, LIGHTGRAY, 14);
+        Text(L, TextFormat("membrane %lld  inner M %lld  (%.2f%% of matter)", (long long)vs->lipidTotal,
+                           (long long)vs->mTotal,
+                           100.0 * (double)(vs->lipidTotal + vs->mTotal) / (double)s->env.initialMatter),
+             10, kMem, 13);
+        for (int ab = 0; ab < ABIL_COUNT; ab++)
+            Text(L, TextFormat("containing %-10s exact %6d  ~1 %6d", AbilityName((AbilityId)ab),
+                               vs->withAbility[ab][1], vs->withAbility[ab][0]), 10, kAbilCol[ab], 13);
+        float inv = 1.0f / FIXED_DT;
+        Text(L, TextFormat("per s: formed %.0f  divided %.0f  burst %.0f",
+                           cs->ev.vesFormed * inv, cs->ev.vesDivided * inv, cs->ev.vesBurst * inv), 10, c, 13);
+        if (cs->ev.vesDropped)
+            Text(L, TextFormat("CAPACITY FULL: %lld vesicle births blocked", (long long)cs->ev.vesDropped), 10, ORANGE, 13);
+    }
+    if (Section(L, 13, ParamGroupName(PG_VESICLE))) GroupSliders(L, s, PG_VESICLE);
+    if (Section(L, 14, "Charts")) {
+        const History *h = &s->history;
+        int sV[] = { HS_VESICLES }, sE[] = { HS_ENCLOSED }, sA[] = { HS_VES_REP, HS_VES_SYN }, sD[] = { HS_VES_DIV };
+        Color cV[] = { kMem }, cE[] = { { 200, 200, 210, 255 } };
+        Chart(L, h, sV, cV, 1, "Vesicles");
+        Chart(L, h, sE, cE, 1, "Chains inside vesicles");
+        Chart(L, h, sA, kAbilCol, 2, "Vesicles with exact replicase / synthase");
+        Chart(L, h, sD, cV, 1, "Divisions per second");
+    }
+}
+
 static void RescanPresets(UiState *ui) {
     ui->presetCount = 0;
     ui->presetsDirty = false;
@@ -216,6 +248,10 @@ static void ToolsTab(Lay *L, Simulation *s, UiState *ui) {
             ui->editSeed = !ui->editSeed;
         if (PartlyVisible(L, 20)) DrawText("Sequence", L->px, L->py + 4, 10, LIGHTGRAY);
         L->py += 22;
+        if (FullyVisible(L, 16))
+            GuiCheckBox((Rectangle){ (float)L->px, (float)L->py, 12, 12 }, "Wrap in a new vesicle (protocell)",
+                        &L->st->seedVesicle);
+        L->py += 18;
         uint64_t seq;
         int len = ChainParseSeq(ui->seedText, &seq);
         if (len) {
@@ -275,6 +311,10 @@ static void ToolsTab(Lay *L, Simulation *s, UiState *ui) {
         if (FullyVisible(L, 16))
             GuiCheckBox((Rectangle){ (float)L->px, (float)L->py, 12, 12 }, "Chain glyphs when zoomed in", &L->st->showGlyphs);
         L->py += 18;
+        if (FullyVisible(L, 16))
+            GuiCheckBox((Rectangle){ (float)L->px, (float)L->py, 12, 12 }, "Vesicle membranes when zoomed in", &L->st->showVesicles);
+        L->py += 18;
+        Text(L, TextFormat("Membranes appear at zoom >= %.1fx.", VES_MIN_ZOOM), 10, dim, 13);
         Text(L, TextFormat("Glyphs appear at zoom >= %.0fx (wheel).", GLYPH_MIN_ZOOM), 10, dim, 13);
         Text(L, "Size = length; red replicase, yellow synthase,", 10, dim, 13);
         Text(L, "blue stabilizer, grey none; ring = exact motif.", 10, dim, 13);
@@ -309,9 +349,17 @@ void UIWorldClick(UiState *ui, Simulation *s, const SimSettings *st, Vector2 wor
         if (!len) { SetStatus(ui, "Seed: invalid sequence"); return; }
         int tile = (int)y * FIELD_W + (int)x;
         int want = (int)ui->seedCount;
-        int got = ChainInject(&s->chains, &s->env, tile, seq, len, want, (uint32_t)s->tick ^ 0x5EEDu);
-        SetStatus(ui, got == want ? TextFormat("Seeded %d at (%d, %d)", got, (int)x, (int)y)
-                                  : TextFormat("Seeded %d of %d (not enough matter or capacity)", got, want));
+        uint32_t seed = (uint32_t)s->tick ^ 0x5EEDu;
+        if (st->seedVesicle) {
+            int lipid = (int)(s->ves.p.formLipid * 1.5f);
+            int got = VesInject(&s->ves, &s->chains, &s->env, tile, lipid, seq, len, want, seed);
+            if (got < 0) SetStatus(ui, "Seed: not enough matter for a membrane here");
+            else SetStatus(ui, TextFormat("Protocell with %d of %d copies at (%d, %d)", got, want, (int)x, (int)y));
+        } else {
+            int got = ChainInject(&s->chains, &s->env, tile, seq, len, want, seed);
+            SetStatus(ui, got == want ? TextFormat("Seeded %d at (%d, %d)", got, (int)x, (int)y)
+                                      : TextFormat("Seeded %d of %d (not enough matter or capacity)", got, want));
+        }
     } else {
         InspectorPick(&ui->inspector, s, worldPx, zoom);
     }
@@ -346,10 +394,10 @@ void UIDraw(Simulation *s, SimSettings *st, UiState *ui, const PerfStats *perf) 
     DrawText(TextFormat("Sim %.3f ms/tick  %.0f ticks/s  render %.2f ms",
                         perf->msPerTick, perf->ticksPerSec, perf->renderMs),
              px, py, 11, (Color){ 255, 220, 120, 255 }); py += lineH;
-    DrawText(TextFormat("tr %.2f rx %.2f mv %.2f so %.2f cr %.2f cm %.2f",
+    DrawText(TextFormat("tr %.2f rx %.2f vm %.2f mv %.2f so %.2f cr %.2f vc %.2f cm %.2f",
                         perf->phaseMs[PHASE_TRANSPORT], perf->phaseMs[PHASE_REACT],
-                        perf->phaseMs[PHASE_CH_MOVE], perf->phaseMs[PHASE_CH_SORT],
-                        perf->phaseMs[PHASE_CH_REACT], perf->phaseMs[PHASE_CH_COMMIT]),
+                        perf->phaseMs[PHASE_VES_MOVE], perf->phaseMs[PHASE_CH_MOVE], perf->phaseMs[PHASE_CH_SORT],
+                        perf->phaseMs[PHASE_CH_REACT], perf->phaseMs[PHASE_VES_COMMIT], perf->phaseMs[PHASE_CH_COMMIT]),
              px, py, 10, (Color){ 180, 170, 130, 255 }); py += 16;
 
     if (GuiButton((Rectangle){ (float)px, (float)py, (float)(panelW - 16), 20.0f },
@@ -361,7 +409,7 @@ void UIDraw(Simulation *s, SimSettings *st, UiState *ui, const PerfStats *perf) 
     GuiCheckBox((Rectangle){ (float)(px + 165), (float)py, 12, 12 }, "Currents[C]", &st->showCurrents);
     py += 18;
     float tw = (float)(panelW - 16 - (VIEW_COUNT - 1) * 2) / VIEW_COUNT;
-    GuiToggleGroup((Rectangle){ (float)px, (float)py, tw, 18.0f }, "MIX;N;M;L;ENV;CHN", &st->viewMode);
+    GuiToggleGroup((Rectangle){ (float)px, (float)py, tw, 18.0f }, "MIX;N;M;L;ENV;CHN;VES", &st->viewMode);
     py += 22;
     {
         Lay hl = { px, py, panelX, panelW, 0, GetScreenHeight(), st };
@@ -372,7 +420,7 @@ void UIDraw(Simulation *s, SimSettings *st, UiState *ui, const PerfStats *perf) 
         py = hl.py + 2;
     }
     float tabW = (float)(panelW - 16 - 2 * (TAB_COUNT - 1)) / TAB_COUNT;
-    GuiToggleGroup((Rectangle){ (float)px, (float)py, tabW, 20.0f }, "WORLD;CHAINS;TOOLS", &st->uiTab);
+    GuiToggleGroup((Rectangle){ (float)px, (float)py, tabW, 20.0f }, "WORLD;CHAINS;VESICLES;TOOLS", &st->uiTab);
     py += 24;
     DrawLine(panelX, py, panelX + panelW, py, (Color){ 60, 60, 80, 180 });
     py += 2;
@@ -403,6 +451,7 @@ void UIDraw(Simulation *s, SimSettings *st, UiState *ui, const PerfStats *perf) 
     BeginScissorMode(panelX, top, panelW, viewH);
         if (tab == TAB_WORLD)       WorldTab(&L, s);
         else if (tab == TAB_CHAINS) ChainsTab(&L, s);
+        else if (tab == TAB_VESICLES) VesiclesTab(&L, s);
         else                        ToolsTab(&L, s, ui);
     EndScissorMode();
     ui->contentH[tab] = (float)(L.py - startY + 8);

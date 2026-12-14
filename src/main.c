@@ -27,9 +27,13 @@ static void PrintUsage(void) {
            "  --ticks N     benchmark ticks (default 1000)\n"
            "  --warmup N    benchmark warmup ticks (default 600)\n"
            "  --chains N    chain capacity (default %d)\n"
+           "  --vesicles N  vesicle capacity (default %d)\n"
            "  --report N    bench: print a progress line every N ticks\n"
+           "  --protocells N  bench: seed N protocells at start (10 copies each)\n"
+           "  --protoseq S  bench: their sequence (default replicase+synthase+stabilizer)\n"
            "  --preset FILE load a parameter preset (see presets/)\n"
-           "  --set k=v     override a parameter, repeatable (e.g. --set copy=8)\n", DEFAULT_CHAIN_CAP);
+           "  --set k=v     override a parameter, repeatable (e.g. --set copy=8)\n",
+           DEFAULT_CHAIN_CAP, DEFAULT_VES_CAP);
 }
 
 /* Parse "--name value" integer argument; returns 1 if consumed. */
@@ -43,7 +47,7 @@ static int ArgInt(int argc, char **argv, int *i, const char *name, long long *ou
 int main(int argc, char **argv) {
 #define MAX_SETS 32
     const char *sets[MAX_SETS];
-    BenchArgs bench = { 1000, 600, 0, DEFAULT_CHAIN_CAP, 42, 0, NULL, sets, 0 };
+    BenchArgs bench = { 1000, 600, 0, DEFAULT_CHAIN_CAP, DEFAULT_VES_CAP, 42, 0, NULL, sets, 0, 0, NULL };
     bool runBench = false;
     long long v;
 
@@ -54,6 +58,9 @@ int main(int argc, char **argv) {
         else if (ArgInt(argc, argv, &i, "--ticks", &v))    bench.ticks = (int)v;
         else if (ArgInt(argc, argv, &i, "--warmup", &v))   bench.warmup = (int)v;
         else if (ArgInt(argc, argv, &i, "--chains", &v))   bench.chainCap = (int)v;
+        else if (ArgInt(argc, argv, &i, "--vesicles", &v)) bench.vesCap = (int)v;
+        else if (ArgInt(argc, argv, &i, "--protocells", &v)) bench.protocells = (int)v;
+        else if (strcmp(argv[i], "--protoseq") == 0 && i + 1 < argc) bench.protoSeq = argv[++i];
         else if (ArgInt(argc, argv, &i, "--report", &v))   bench.report = (int)v;
         else if (strcmp(argv[i], "--preset") == 0 && i + 1 < argc)
             bench.preset = argv[++i];
@@ -67,8 +74,8 @@ int main(int argc, char **argv) {
     if (bench.threads > 0) omp_set_num_threads(bench.threads);
 #endif
 
-    if (bench.chainCap < 1) { PrintUsage(); return 2; }
-    Simulation *sim = SimCreate(bench.seed, bench.chainCap);
+    if (bench.chainCap < 1 || bench.vesCap < 1) { PrintUsage(); return 2; }
+    Simulation *sim = SimCreate(bench.seed, bench.chainCap, bench.vesCap);
     if (!sim) { fprintf(stderr, "Out of memory\n"); return 1; }
     if (bench.preset && ParamLoadPreset(sim, bench.preset) < 0) {
         fprintf(stderr, "cannot read preset '%s'\n", bench.preset);
@@ -204,7 +211,7 @@ int main(int argc, char **argv) {
                 } else {
                     DrawText("Rendering off  [R]", vpW / 2 - 90, vpH / 2 - 10, 20, GRAY);
                 }
-                DrawText(TextFormat("1-6 view  C currents  T turbo  R render  wheel zoom  right-drag pan  "
+                DrawText(TextFormat("1-7 view  C currents  T turbo  R render  wheel zoom  right-drag pan  "
                                     "left click: %s [I/S]  zoom %.1fx",
                                     settings.tool == TOOL_SEED ? "SEED" : "inspect", camera.zoom),
                          8, vpH - 18, 10, (Color){ 150, 160, 170, 200 });

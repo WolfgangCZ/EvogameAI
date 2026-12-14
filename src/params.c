@@ -40,6 +40,20 @@ static const ParamDef s_params[] = {
     P("synth",      "Synthase",   PG_CHAIN_OTHER, chains.p.synthRate, 0.01f, 20.0f, PARAM_LOG),
     P("jiggle",     "Jiggle",     PG_CHAIN_OTHER, chains.p.jiggle,    0.0f,  3.0f,  0),
     P("sink",       "Sink",       PG_CHAIN_OTHER, chains.p.sink,      -1.0f, 1.0f,  0),
+
+    P("vesFormL",   "Form at L",  PG_VESICLE, ves.p.formL,     1.0f,  400.0f, PARAM_LOG),
+    P("vesForm",    "Form rate",  PG_VESICLE, ves.p.formRate,  1e-4f, 1.0f,   PARAM_LOG),
+    P("vesLipid",   "Size L",     PG_VESICLE, ves.p.formLipid, 4.0f,  200.0f, PARAM_LOG),
+    P("vesCapture", "Capture",    PG_VESICLE, ves.p.capture,   0.0f,  1.0f,   0),
+    P("vesUptake",  "L uptake",   PG_VESICLE, ves.p.uptake,    1e-4f, 1.0f,   PARAM_LOG),
+    P("vesOsmotic", "Osmotic K",  PG_VESICLE, ves.p.osmotic,   0.0f,  50.0f,  0),
+    P("vesLeakLen", "Leak len",   PG_VESICLE, ves.p.leakLen,   0.0f,  20.0f,  0),
+    P("vesLeak",    "Leak rate",  PG_VESICLE, ves.p.leak,      1e-3f, 10.0f,  PARAM_LOG),
+    P("vesPerm",    "M perm",     PG_VESICLE, ves.p.perm,      1e-3f, 10.0f,  PARAM_LOG),
+    P("vesDecay",   "Mem decay",  PG_VESICLE, ves.p.decay,     1e-4f, 0.1f,   PARAM_LOG),
+    P("vesDivide",  "Divide at",  PG_VESICLE, ves.p.divide,    1.2f,  6.0f,   0),
+    P("vesBurst",   "Burst at",   PG_VESICLE, ves.p.burst,     0.05f, 0.95f,  0),
+    P("vesJiggle",  "Ves jiggle", PG_VESICLE, ves.p.jiggle,    0.0f,  2.0f,   0),
 };
 #undef P
 #define PARAM_COUNT ((int)(sizeof(s_params) / sizeof(s_params[0])))
@@ -52,7 +66,7 @@ const ParamDef *ParamGet(int i) {
 
 const char *ParamGroupName(ParamGroup g) {
     static const char *n[PG_COUNT] = {
-        "Environment", "Reactions", "Diffusion", "Chain lifetime", "Replication", "Chain other"
+        "Environment", "Reactions", "Diffusion", "Chain lifetime", "Replication", "Chain other", "Vesicles"
     };
     return (g >= 0 && g < PG_COUNT) ? n[g] : "?";
 }
@@ -86,6 +100,7 @@ bool ParamSet(Simulation *s, const char *assignment) {
 void ParamResetDefaults(Simulation *s) {
     EnvParamsDefault(&s->env.p);
     ChainParamsDefault(&s->chains.p);
+    VesParamsDefault(&s->ves.p);
 }
 
 void ParamPrint(const Simulation *s, FILE *out) {

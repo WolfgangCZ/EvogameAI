@@ -43,6 +43,7 @@ set(SOURCES
     src/sim.c
     src/timer.c
     src/ui.c
+    src/vesicle.c
 )
 
 add_executable(${PROJECT_NAME} ${SOURCES})

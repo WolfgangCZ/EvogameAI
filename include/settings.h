@@ -10,20 +10,21 @@ typedef enum {
     VIEW_LIPID,
     VIEW_ENVIRONMENT,     /* light, vents, current speed */
     VIEW_CHAINS,          /* chain density colored by ability */
+    VIEW_VESICLES,        /* vesicles colored by contents */
     VIEW_COUNT
 } ViewMode;
 
 /* What a left click in the world does */
 typedef enum {
     TOOL_INSPECT = 0,     /* select a tile / chain and show the inspector */
-    TOOL_SEED,            /* inject copies of the seed sequence */
+    TOOL_SEED,            /* inject copies of the seed sequence (free, or in a new vesicle) */
     TOOL_COUNT
 } Tool;
 
 /* UI panel tabs */
-typedef enum { TAB_WORLD = 0, TAB_CHAINS, TAB_TOOLS, TAB_COUNT } UiTab;
+typedef enum { TAB_WORLD = 0, TAB_CHAINS, TAB_VESICLES, TAB_TOOLS, TAB_COUNT } UiTab;
 
-#define UI_MAX_SECTIONS 16   /* collapsible panel sections */
+#define UI_MAX_SECTIONS 24   /* collapsible panel sections */
 
 /* Runtime UI/loop settings (simulation parameters live in EnvParams) */
 typedef struct {
@@ -33,6 +34,8 @@ typedef struct {
     bool renderWorld;     /* draw the world (off = max sim throughput) */
     bool showCurrents;    /* draw current arrows */
     bool showGlyphs;      /* draw individual chains when zoomed in */
+    bool showVesicles;    /* draw vesicle membranes when zoomed in */
+    bool seedVesicle;     /* seed tool wraps the copies in a new vesicle (protocell) */
     int  viewMode;        /* ViewMode */
     int  uiTab;           /* UiTab */
     int  tool;            /* Tool */

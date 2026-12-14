@@ -103,6 +103,9 @@ float *px, *py, *energy;  // px[i], py[i], energy[i] belong to creature i
 
 A loop that touches only positions reads `px`/`py` back-to-back with no wasted bytes. One 64-byte cache line holds 16 floats, so that's 16 creatures' `x` in one memory load. It also lets the compiler use **SIMD** (one instruction processing 4–8 floats at once). The new `Simulation` struct uses SoA for "hot" per-tick data. "Cold" data such as the genome, used only at birth or in the inspector, sits in a separate pool so it doesn't pollute the cache.
 
+### Spiegelman's monster
+In a 1960s experiment, Sol Spiegelman gave an RNA-copying enzyme a viral RNA and kept transferring it into fresh test tubes. Within a few dozen transfers the RNA shrank from about 4,500 letters to around 220: shorter copies finish faster, so the shortest sequence the enzyme still recognized took over. Our soup shows the same: the 3-letter chain made of just the recognition tag (e.g. `ACD`) gets copied fastest and fills replicator patches.
+
 ### Stable sort
 A sort that keeps items with equal keys in their original order. Our chain sort is stable, so the output is the same no matter how many threads split the work. That keeps the whole simulation bit-for-bit deterministic: 1 thread and 20 threads give identical results.
 
@@ -117,3 +120,6 @@ One square of the world grid (512 × 256 tiles). Each tile holds the N/M/L amoun
 
 ### Upwind scheme
 A way to move a substance with a current on a grid: what crosses a tile face is taken from the tile the flow comes **from** (upstream). It's simple, stable, and never produces negative amounts. The downside is some extra artificial smearing (numerical diffusion), which is harmless in a soup that diffuses anyway.
+
+### Vesicle
+A tiny bubble of lipid (fatty) molecules in water. Fatty acids form vesicles on their own when concentrated enough, and the membrane lets small molecules through but holds large ones such as RNA in. In our model, vesicles form where lipid is high (at the vents), enclose chains, grow by taking up lipid (faster with a synthase inside), and divide when big enough. That turns a pile of molecules into a unit that selection can act on: a protocell.

@@ -1,0 +1,317 @@
+#include "vesicle.h"
+#include "rng.h"
+
+#include <assert.h>
+#include <math.h>
+#include <stdlib.h>
+#include <string.h>
+
+/* Row statistics layout */
+enum { VRS_OUT = 0, VRS_LIPID, VRS_M, VRS_COUNT };
+
+void VesParamsDefault(VesParams *p) {
+    p->formL     = 40.0f;
+    p->formRate  = 0.02f;
+    p->formLipid = 24.0f;
+    p->capture   = 0.5f;
+    p->uptake    = 0.02f;
+    p->osmotic   = 5.0f;
+    p->leakLen   = 4.0f;
+    p->leak      = 0.5f;
+    p->perm      = 0.5f;
+    p->decay     = 0.005f;
+    p->divide    = 2.0f;
+    p->burst     = 0.5f;
+    p->jiggle    = 0.15f;
+}
+
+static bool AllocArrays(VesArrays *a, size_t n) {
+    a->x = malloc(sizeof(float) * n);   a->y = malloc(sizeof(float) * n);
+    a->dx = malloc(sizeof(float) * n);  a->dy = malloc(sizeof(float) * n);
+    a->r = malloc(sizeof(float) * n);
+    a->lipid = malloc(sizeof(int32_t) * n);  a->m = malloc(sizeof(int32_t) * n);
+    a->id = malloc(sizeof(uint64_t) * n);    a->gen = malloc(sizeof(uint16_t) * n);
+    a->home = malloc(sizeof(int32_t) * n);   a->nChains = malloc(sizeof(int32_t) * n);
+    a->abil = malloc(n);
+    return a->x && a->y && a->dx && a->dy && a->r && a->lipid && a->m && a->id && a->gen &&
+           a->home && a->nChains && a->abil;
+}
+
+static void FreeArrays(VesArrays *a) {
+    free(a->x); free(a->y); free(a->dx); free(a->dy); free(a->r); free(a->lipid); free(a->m);
+    free(a->id); free(a->gen); free(a->home); free(a->nChains); free(a->abil);
+    memset(a, 0, sizeof(*a));
+}
+
+bool VesSysCreate(VesSys *vs, int capacity) {
+    assert(vs != NULL && capacity > 0);
+    memset(vs, 0, sizeof(*vs));
+    VesParamsDefault(&vs->p);
+    vs->capacity = capacity;
+    size_t n = (size_t)capacity;
+    bool ok = AllocArrays(&vs->a, n) && AllocArrays(&vs->b, n);
+    vs->tileStart   = calloc(FIELD_TILES + 1, sizeof(int32_t));
+    vs->sortStart   = calloc(FIELD_TILES + 1, sizeof(int32_t));
+    vs->posOf       = malloc(sizeof(int32_t) * n);
+    vs->tileOf      = malloc(sizeof(int32_t) * n);
+    vs->alive       = malloc(n);
+    vs->divides     = malloc(n);
+    vs->dLipid      = malloc(sizeof(int32_t) * n);
+    vs->dM          = malloc(sizeof(int32_t) * n);
+    vs->formed      = calloc(FIELD_TILES, 1);
+    vs->newIdx      = malloc(sizeof(int32_t) * n);
+    vs->daughterIdx = malloc(sizeof(int32_t) * n);
+    vs->formedIdx   = malloc(sizeof(int32_t) * FIELD_TILES);
+    vs->rowStats    = calloc((size_t)FIELD_H * VRS_COUNT, sizeof(int64_t));
+    vs->rowOut      = calloc(FIELD_H + 1, sizeof(int32_t));
+    ok = ok && vs->tileStart && vs->sortStart && vs->posOf && vs->tileOf && vs->alive &&
+         vs->divides && vs->dLipid && vs->dM && vs->formed && vs->newIdx && vs->daughterIdx &&
+         vs->formedIdx && vs->rowStats && vs->rowOut;
+    if (!ok) { VesSysDestroy(vs); return false; }
+    return true;
+}
+
+void VesSysDestroy(VesSys *vs) {
+    if (!vs) return;
+    FreeArrays(&vs->a); FreeArrays(&vs->b);
+    free(vs->tileStart); free(vs->sortStart); free(vs->posOf); free(vs->tileOf);
+    free(vs->alive); free(vs->divides); free(vs->dLipid); free(vs->dM); free(vs->formed);
+    free(vs->newIdx); free(vs->daughterIdx); free(vs->formedIdx); free(vs->rowStats); free(vs->rowOut);
+    memset(vs, 0, sizeof(*vs));
+}
+
+static inline int TileOfPos(float x, float y) {
+    int cx = (int)x, cy = (int)y;
+    if (cx < 0) cx = 0; else if (cx >= FIELD_W) cx = FIELD_W - 1;
+    if (cy < 0) cy = 0; else if (cy >= FIELD_H) cy = FIELD_H - 1;
+    return cy * FIELD_W + cx;
+}
+
+/* ── Movement ────────────────────────────────────────────────── */
+
+void VesMove(VesSys *vs, const Env *e, uint32_t tick) {
+    const float flow = e->p.currentStrength * FIXED_DT;
+    const float jig0 = vs->p.jiggle * sqrtf(FIXED_DT) * 1.732f;
+    const float rRef = VES_RADIUS_K * sqrtf(fmaxf(vs->p.formLipid, 1.0f));
+    const float yMax = (float)FIELD_H - 0.001f;
+    VesArrays *a = &vs->a;
+    int n = vs->count, i;
+
+#pragma omp parallel for schedule(static)
+    for (i = 0; i < n; i++) {
+        float r = VES_RADIUS_K * sqrtf((float)(a->lipid[i] > 1 ? a->lipid[i] : 1));
+        a->r[i] = r;
+        float x = a->x[i], y = a->y[i];
+        int c = TileOfPos(x, y);
+        int cx = c % FIELD_W, cy = c / FIELD_W;
+        int cw = cy * FIELD_W + (cx == 0 ? FIELD_W - 1 : cx - 1);
+        float u = 0.5f * (e->faceE[c] + e->faceE[cw]);
+        float v = 0.5f * (e->faceS[c] + (cy > 0 ? e->faceS[c - FIELD_W] : 0.0f));
+        uint32_t h = Hash32((uint32_t)i, tick, 29u);
+        float jig = jig0 * sqrtf(rRef / r);   /* bigger moves less */
+        float dx = u * flow + ((float)(h & 0xFFFFu) * (1.0f / 65535.0f) - 0.5f) * 2.0f * jig;
+        float dy = v * flow + ((float)(h >> 16) * (1.0f / 65535.0f) - 0.5f) * 2.0f * jig;
+        float nx = x + dx, ny = y + dy;
+        if (nx < 0.0f) nx += FIELD_W;
+        if (nx >= (float)FIELD_W) nx -= FIELD_W;
+        if (nx < 0.0f || nx >= (float)FIELD_W) nx = 0.0f;
+        if (ny < 0.0f) ny = 0.0f;
+        if (ny > yMax) ny = yMax;
+        a->dx[i] = dx;            /* raw step: enclosed chains add it (wrap handled there) */
+        a->dy[i] = ny - y;        /* clamped at walls */
+        a->x[i] = nx; a->y[i] = ny;
+    }
+}
+
+/* ── Sort by tile (serial: vesicles are few compared to chains) ─ */
+
+static inline void CopyVes(VesArrays *b, int p, const VesArrays *a, int i) {
+    b->x[p] = a->x[i]; b->y[p] = a->y[i]; b->dx[p] = a->dx[i]; b->dy[p] = a->dy[i];
+    b->r[p] = a->r[i]; b->lipid[p] = a->lipid[i]; b->m[p] = a->m[i]; b->id[p] = a->id[i];
+    b->gen[p] = a->gen[i]; b->home[p] = a->home[i]; b->nChains[p] = a->nChains[i]; b->abil[p] = a->abil[i];
+}
+
+void VesSort(VesSys *vs) {
+    int32_t *start = vs->sortStart;
+    memset(start, 0, sizeof(int32_t) * (FIELD_TILES + 1));
+    const VesArrays *a = &vs->a;
+    int n = vs->count;
+    for (int i = 0; i < n; i++) {
+        int c = TileOfPos(a->x[i], a->y[i]);
+        vs->tileOf[i] = c;
+        start[c]++;
+    }
+    for (int c = 1; c < FIELD_TILES; c++) start[c] += start[c - 1];
+    start[FIELD_TILES] = n;
+    for (int i = n - 1; i >= 0; i--) {
+        int p = --start[vs->tileOf[i]];
+        CopyVes(&vs->b, p, a, i);
+        vs->posOf[i] = p;
+    }
+}
+
+/* ── Commit ──────────────────────────────────────────────────── */
+
+static inline void WriteVes(VesArrays *a, int o, float x, float y, int32_t lipid, int32_t m,
+                            uint64_t id, uint16_t gen, int home, int64_t *rs) {
+    a->x[o] = x; a->y[o] = y; a->dx[o] = 0.0f; a->dy[o] = 0.0f;
+    a->r[o] = VES_RADIUS_K * sqrtf((float)(lipid > 1 ? lipid : 1));
+    a->lipid[o] = lipid; a->m[o] = m; a->id[o] = id; a->gen[o] = gen;
+    a->home[o] = home; a->nChains[o] = 0; a->abil[o] = 0;
+    rs[VRS_LIPID] += lipid;
+    rs[VRS_M] += m;
+}
+
+void VesCommit(VesSys *vs, uint32_t tick) {
+    vs->rowOut[0] = 0;
+    for (int y = 0; y < FIELD_H; y++)
+        vs->rowOut[y + 1] = vs->rowOut[y] + (int32_t)vs->rowStats[y * VRS_COUNT + VRS_OUT];
+    int total = vs->rowOut[FIELD_H];
+    assert(total <= vs->capacity);
+    const VesArrays *b = &vs->b;
+    VesArrays *a = &vs->a;
+    const float formR = VES_RADIUS_K * sqrtf(fmaxf(vs->p.formLipid, 1.0f));
+    int y;
+
+#pragma omp parallel for schedule(dynamic, 8)
+    for (y = 0; y < FIELD_H; y++) {
+        int64_t *rs = &vs->rowStats[y * VRS_COUNT];
+        rs[VRS_LIPID] = rs[VRS_M] = 0;
+        int o = vs->rowOut[y];
+        for (int x = 0; x < FIELD_W; x++) {
+            int c = y * FIELD_W + x;
+            vs->tileStart[c] = o;
+            for (int s = vs->sortStart[c]; s < vs->sortStart[c + 1]; s++) {
+                if (!vs->alive[s]) { vs->newIdx[s] = -1; continue; }
+                uint16_t g = (uint16_t)(b->gen[s] + (vs->divides[s] ? 1 : 0));
+                vs->newIdx[s] = o;
+                WriteVes(a, o++, b->x[s], b->y[s], b->lipid[s], b->m[s], b->id[s], g, c, rs);
+                if (vs->divides[s]) {
+                    /* Daughter buds off at one radius in a hashed direction (wrap at commit is fine:
+                       the next move/sort puts it in its tile) */
+                    uint32_t h = Hash32((uint32_t)s, tick, 31u);
+                    float ang = (float)(h & 0xFFFFu) * (6.2831853f / 65536.0f);
+                    float rr = b->r[s];
+                    float nx = b->x[s] + rr * cosf(ang), ny = b->y[s] + rr * sinf(ang);
+                    if (nx < 0.0f) nx += FIELD_W;
+                    if (nx >= (float)FIELD_W) nx -= FIELD_W;
+                    ny = fminf(fmaxf(ny, 0.0f), (float)FIELD_H - 0.001f);
+                    vs->daughterIdx[s] = o;
+                    WriteVes(a, o++, nx, ny, vs->dLipid[s], vs->dM[s],
+                             ((uint64_t)tick << 32) | (uint32_t)s, g, c, rs);
+                }
+            }
+            if (vs->formed[c]) {
+                uint32_t h = Hash32((uint32_t)c, tick, 37u);
+                float fx = (float)x + formR + (1.0f - 2.0f * formR) * (float)(h & 0xFFFFu) / 65536.0f;
+                float fy = (float)y + formR + (1.0f - 2.0f * formR) * (float)(h >> 16) / 65536.0f;
+                vs->formedIdx[c] = o;
+                WriteVes(a, o++, fx, fy, (int32_t)vs->p.formLipid, 0,
+                         ((uint64_t)tick << 32) | 0x80000000u | (uint32_t)c, 0, c, rs);
+            }
+        }
+        assert(o == vs->rowOut[y + 1]);
+    }
+    vs->tileStart[FIELD_TILES] = total;
+    vs->count = total;
+
+    int64_t lip = 0, mm = 0;
+    for (int yy = 0; yy < FIELD_H; yy++) {
+        lip += vs->rowStats[yy * VRS_COUNT + VRS_LIPID];
+        mm  += vs->rowStats[yy * VRS_COUNT + VRS_M];
+    }
+    vs->lipidTotal = lip;
+    vs->mTotal = mm;
+}
+
+/* Called by ChainReact for each row before its tiles: clears row stats. */
+void VesRowBegin(VesSys *vs, int y) {
+    int64_t *rs = &vs->rowStats[y * VRS_COUNT];
+    for (int i = 0; i < VRS_COUNT; i++) rs[i] = 0;
+}
+
+void VesRowOut(VesSys *vs, int y, int out) {
+    vs->rowStats[y * VRS_COUNT + VRS_OUT] = out;
+}
+
+/* ── Seed tool ───────────────────────────────────────────────── */
+
+/* Take `need` units from the given fields in order; returns false (and takes
+   nothing) if the tile can't pay. */
+static bool PayFrom(Env *e, int tile, int need, const int *fields, int nf) {
+    int64_t have = 0;
+    for (int i = 0; i < nf; i++) have += e->field[fields[i]][tile];
+    if (have < need) return false;
+    for (int i = 0; i < nf && need > 0; i++) {
+        int32_t *f = &e->field[fields[i]][tile];
+        int take = need < *f ? need : *f;
+        *f -= take;
+        e->total[fields[i]] -= take;
+        need -= take;
+    }
+    return true;
+}
+
+int VesInject(VesSys *vs, ChainSys *cs, Env *e, int tile, int lipid,
+              uint64_t seq, int len, int count, uint32_t seed) {
+    assert(tile >= 0 && tile < FIELD_TILES);
+    if (vs->count >= vs->capacity) return -1;
+    static const int memSrc[] = { FIELD_L, FIELD_M, FIELD_N };
+    if (!PayFrom(e, tile, lipid, memSrc, 3)) return -1;
+
+    /* Insert at the end of this tile's vesicle range; later vesicles shift by one */
+    VesArrays *a = &vs->a;
+    int at = vs->tileStart[tile + 1], tail = vs->count - at;
+#define SHIFT(arr, T) memmove(a->arr + at + 1, a->arr + at, sizeof(T) * (size_t)tail)
+    SHIFT(x, float); SHIFT(y, float); SHIFT(dx, float); SHIFT(dy, float); SHIFT(r, float);
+    SHIFT(lipid, int32_t); SHIFT(m, int32_t); SHIFT(id, uint64_t); SHIFT(gen, uint16_t);
+    SHIFT(home, int32_t); SHIFT(nChains, int32_t); SHIFT(abil, uint8_t);
+#undef SHIFT
+    for (int c = tile + 1; c <= FIELD_TILES; c++) vs->tileStart[c]++;
+    vs->count++;
+    /* Chains referring to shifted vesicles */
+    for (int k = 0; k < cs->count; k++) if (cs->a.ves[k] >= at) cs->a.ves[k]++;
+
+    uint32_t h = Hash32(seed, (uint32_t)tile, 41u);
+    a->x[at] = (float)(tile % FIELD_W) + 0.5f;
+    a->y[at] = (float)(tile / FIELD_W) + 0.5f;
+    a->dx[at] = a->dy[at] = 0.0f;
+    a->r[at] = VES_RADIUS_K * sqrtf((float)lipid);
+    a->lipid[at] = lipid;
+    a->m[at] = 0;
+    a->id[at] = 0xFFFF000000000000ull | ((uint64_t)seed << 16) | (h & 0xFFFFu);
+    a->gen[at] = 0;
+    a->home[at] = tile;
+    a->nChains[at] = 0;
+    a->abil[at] = 0;
+    vs->lipidTotal += lipid;
+
+    int got = ChainInject(cs, e, tile, seq, len, count, seed);
+    /* The injected chains are the last `got` of this tile's chain range: enclose them */
+    int end = cs->tileStart[tile + 1];
+    uint8_t ab = ChainAbilities(seq, len);
+    for (int k = end - got; k < end; k++) {
+        cs->a.ves[k] = at;
+        cs->a.x[k] = a->x[at];
+        cs->a.y[k] = a->y[at];
+    }
+    a->nChains[at] = got;
+    a->abil[at] = ab;
+    vs->enclosed += got;
+    return got;
+}
+
+void VesStats(VesSys *vs) {
+    int32_t wa[ABIL_COUNT][2] = { { 0 } };
+    int64_t enc = 0;
+    const VesArrays *a = &vs->a;
+    for (int i = 0; i < vs->count; i++) {
+        enc += a->nChains[i];
+        for (int ab = 0; ab < ABIL_COUNT; ab++) {
+            uint32_t q = ABIL_Q(a->abil[i], ab);
+            if (q) wa[ab][q - 1]++;
+        }
+    }
+    memcpy(vs->withAbility, wa, sizeof(wa));
+    vs->enclosed = enc;
+}

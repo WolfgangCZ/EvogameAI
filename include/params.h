@@ -17,6 +17,7 @@ typedef enum {
     PG_CHAIN_LIFE,        /* formation, growth, breakage */
     PG_CHAIN_COPY,        /* replication */
     PG_CHAIN_OTHER,       /* synthase, movement */
+    PG_VESICLE,           /* formation, membrane, division */
     PG_COUNT
 } ParamGroup;
 

@@ -1,6 +1,7 @@
 #include "bench.h"
 #include "sim.h"
 #include "params.h"
+#include "rng.h"
 #include "timer.h"
 
 #include <assert.h>
@@ -12,11 +13,12 @@
 #endif
 
 /* Copies accumulated since the last report line (averaged over the interval). */
-static long long s_copyRep, s_copyOther, s_reportTicks;
+static long long s_copyRep, s_copyOther, s_reportTicks, s_vesDiv;
 
 static void AccumulateReport(const Simulation *s) {
     s_copyRep   += s->chains.ev.copiesReplicase;
     s_copyOther += s->chains.ev.copiesOther;
+    s_vesDiv    += s->chains.ev.vesDivided;
     s_reportTicks++;
 }
 
@@ -30,6 +32,13 @@ static void PrintReport(const Simulation *s) {
            cs->withAbility[ABIL_SYNTHASE][1], cs->withAbility[ABIL_SYNTHASE][0],
            cs->withAbility[ABIL_STABILIZER][1], cs->withAbility[ABIL_STABILIZER][0],
            s_copyRep / sec, s_copyOther / sec);
+    const VesSys *vs = &s->ves;
+    printf("           vesicles %6d enclosed %7lld | with rep %4d/%5d syn %4d/%5d | divisions/s %.1f\n",
+           vs->count, (long long)vs->enclosed,
+           vs->withAbility[ABIL_REPLICASE][1], vs->withAbility[ABIL_REPLICASE][0],
+           vs->withAbility[ABIL_SYNTHASE][1], vs->withAbility[ABIL_SYNTHASE][0],
+           s_vesDiv / sec);
+    s_vesDiv = 0;
     s_copyRep = s_copyOther = s_reportTicks = 0;
     fflush(stdout);
 }
@@ -83,7 +92,7 @@ int BenchRun(const BenchArgs *a) {
     int threads = 1;
 #endif
 
-    Simulation *s = SimCreate(a->seed, a->chainCap);
+    Simulation *s = SimCreate(a->seed, a->chainCap, a->vesCap);
     if (!s) { fprintf(stderr, "bench: out of memory\n"); return 1; }
     if (a->preset && ParamLoadPreset(s, a->preset) < 0) {
         fprintf(stderr, "bench: cannot read preset '%s'\n", a->preset);
@@ -96,6 +105,20 @@ int BenchRun(const BenchArgs *a) {
             SimDestroy(s);
             return 2;
         }
+    }
+    if (a->protocells > 0) {
+        uint64_t seq;
+        const char *txt = a->protoSeq ? a->protoSeq : "ACDBBACDCCABDBDADB";
+        int len = ChainParseSeq(txt, &seq);
+        if (!len) { fprintf(stderr, "bench: bad --protoseq '%s'\n", txt); SimDestroy(s); return 2; }
+        int made = 0;
+        for (int i = 0; i < a->protocells; i++) {
+            uint32_t h = Hash32((uint32_t)i, 0xB10Bu, 3u);
+            int tx = (int)(h % FIELD_W), ty = 5 + (int)((h >> 16) % (FIELD_H / 3));
+            if (VesInject(&s->ves, &s->chains, &s->env, ty * FIELD_W + tx,
+                          (int)(s->ves.p.formLipid * 1.5f), seq, len, 10, (uint32_t)i) >= 0) made++;
+        }
+        printf("seeded %d protocells with %s x10\n", made, txt);
     }
     printf("params: ");
     ParamPrint(s, stdout);
@@ -128,9 +151,10 @@ int BenchRun(const BenchArgs *a) {
         double ms = s->phaseSec[p] * 1000.0 / (double)s->phaseTicks;
         printf("  %-9s  %8.3f ms/tick  %5.1f%%\n", SimPhaseName((SimPhase)p), ms, 100.0 * ms / perTick);
     }
-    printf("  sim time %.0f s; matter N=%lld M=%lld L=%lld chains=%lld (total %lld)\n",
+    printf("  sim time %.0f s; matter N=%lld M=%lld L=%lld chains=%lld vesicles=%lld (total %lld)\n",
            s->tick * FIXED_DT, (long long)e->total[FIELD_N], (long long)e->total[FIELD_M],
-           (long long)e->total[FIELD_L], (long long)s->chains.letters, (long long)e->initialMatter);
+           (long long)e->total[FIELD_L], (long long)s->chains.letters,
+           (long long)(s->ves.lipidTotal + s->ves.mTotal), (long long)e->initialMatter);
     const ChainSys *cs = &s->chains;
     printf("  chains %d (cap %d), letters %lld, avg len %.2f\n", cs->count, cs->capacity,
            (long long)cs->letters, cs->count ? (double)cs->letters / cs->count : 0.0);
@@ -140,6 +164,12 @@ int BenchRun(const BenchArgs *a) {
     printf("  last tick: dimers %lld, breaks %lld, copies rep %lld / other %lld, dropped %lld\n",
            (long long)cs->ev.dimers, (long long)cs->ev.breaks, (long long)cs->ev.copiesReplicase,
            (long long)cs->ev.copiesOther, (long long)cs->ev.dropped);
+    const VesSys *vs = &s->ves;
+    printf("  vesicles %d (cap %d), enclosed chains %lld, membrane %lld, inner M %lld\n",
+           vs->count, vs->capacity, (long long)vs->enclosed, (long long)vs->lipidTotal, (long long)vs->mTotal);
+    printf("    containing exact replicase %d, exact synthase %d; last tick formed %lld divided %lld burst %lld\n",
+           vs->withAbility[ABIL_REPLICASE][1], vs->withAbility[ABIL_SYNTHASE][1],
+           (long long)cs->ev.vesFormed, (long long)cs->ev.vesDivided, (long long)cs->ev.vesBurst);
     printf("  energy in %.0f/s, out %.0f/s (last tick)\n", e->energyIn / FIXED_DT, e->energyOut / FIXED_DT);
     PrintDensestTile(s);
     printf("  matter conservation: %s (worst error %lld)\n", worstError == 0 ? "OK" : "VIOLATED", worstError);

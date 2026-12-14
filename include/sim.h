@@ -3,6 +3,7 @@
 #include <stdint.h>
 #include "env.h"
 #include "chain.h"
+#include "vesicle.h"
 #include "history.h"
 
 /* Profiled phases of one tick. Each system is its own phase so its cost
@@ -10,9 +11,11 @@
 typedef enum {
     PHASE_TRANSPORT = 0,   /* field diffusion + currents */
     PHASE_REACT,           /* environmental reactions + stats */
+    PHASE_VES_MOVE,        /* vesicle movement + sort by tile */
     PHASE_CH_MOVE,         /* chain movement */
     PHASE_CH_SORT,         /* chain counting sort by tile */
     PHASE_CH_REACT,        /* chain chemistry */
+    PHASE_VES_COMMIT,      /* vesicle write-back */
     PHASE_CH_COMMIT,       /* chain write-back + stats */
     PHASE_COUNT
 } SimPhase;
@@ -33,6 +36,11 @@ typedef enum {
     HS_STABILIZERS,        /* chains with a stabilizer motif (exact + partial) */
     HS_REP_EXACT,          /* chains with an exact replicase motif */
     HS_AVG_LEN,            /* average chain length */
+    HS_VESICLES,           /* vesicle count */
+    HS_ENCLOSED,           /* chains inside vesicles */
+    HS_VES_REP,            /* vesicles containing an exact replicase */
+    HS_VES_SYN,            /* vesicles containing an exact synthase */
+    HS_VES_DIV,            /* divisions per second */
     HS_COUNT
 } HistorySeries;
 
@@ -40,8 +48,9 @@ typedef enum {
 typedef struct {
     Env       env;
     ChainSys  chains;
+    VesSys    ves;
     long long tick;
-    int64_t   matterError;   /* fields + chain letters - initial; must stay 0 */
+    int64_t   matterError;   /* fields + chain letters + membranes + vesicle pools - initial; must stay 0 */
     History   history;
 
     double    phaseSec[PHASE_COUNT];   /* accumulated since last reset */
@@ -49,7 +58,7 @@ typedef struct {
 } Simulation;
 
 /* Allocate and initialize. Returns NULL on OOM. */
-Simulation *SimCreate(uint64_t seed, int chainCapacity);
+Simulation *SimCreate(uint64_t seed, int chainCapacity, int vesCapacity);
 
 /* Free everything. Safe on NULL. */
 void SimDestroy(Simulation *s);

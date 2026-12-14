@@ -23,7 +23,7 @@ Each tile holds whole-number amounts of three substances. There are 256 units of
 | **L** (lipid) | Membrane material (used from step 3 on) | 0.05 (lipid clumps move slowly) |
 
 - All three fields are **carried by currents and spread by diffusion**. The transport uses whole numbers and conserves them exactly.
-- **Total matter is conserved exactly**: N + M + L plus the letters stored in chains never changes. The UI shows "Matter conserved: OK", and the benchmark stops with exit code 3 if it is ever broken.
+- **Total matter is conserved exactly**: N + M + L, plus the letters stored in chains, plus vesicle membranes and internal M, never changes. The UI shows "Matter conserved: OK", and the benchmark stops with exit code 3 if it is ever broken.
 
 ## 3. Energy: light and vents in, heat out
 Energy is never stored as its own number. It is **the activated matter (M and L)**. These reactions run in every tile:
@@ -40,7 +40,7 @@ So energy flows from light and vents into activated matter and then out as decay
 
 ## 4. Entities
 
-### Chains (the only entity type so far)
+### Chains
 A chain is an RNA-like molecule: a sequence of **2 to 32 letters** from {A, B, C, D}.
 - **Storage:** position (x, y), sequence (2 bits per letter packed into one 64-bit number), length, and its abilities, which are cached and recomputed only when the sequence changes.
 - **Capacity:** 2M chains by default (`--chains N`). Births that would go over the limit are blocked, and the matter stays in the field.
@@ -84,18 +84,35 @@ At most one of the "change" events (break or fray) happens to a chain per tick.
 - **0–5 min:** random short chains form in the monomer-rich zones: the lit band under the surface and the vent plumes.
 - **About 3–10 min:** chance creates the first replicases, and they ignite into hundreds of copies.
 - **After that:** parasites take over and the replicase population crashes. New replicators ignite again. This boom-and-bust cycle repeats in a steady state of about 165k chains.
-- Parasites win in open water, as they did in real early chemistry. **Compartments** (vesicles, step 3) are the planned fix.
+- Parasites win in open water, as they did in real early chemistry (the shortest copyable chain, the 3-letter tag itself, spreads fastest; see *Spiegelman's monster* in the glossary). **Vesicles** (below) are the counter-mechanism.
+
+### Vesicles (lipid bubbles, step 3)
+A vesicle is a **membrane** (lipid units), an **internal monomer pool**, and the **chains enclosed** in it. It belongs to the tile of its center, and all its exchange with the water goes through that tile.
+
+| Rule | Detail | Parameter (default) |
+|---|---|---|
+| **Formation** | Where tile L ≥ `vesFormL`, a bubble forms at random, taking `vesLipid` lipid from the tile. Each free chain in that tile is enclosed with chance `vesCapture`. This happens mostly at vents, where lipid is made | `vesFormL` 40, `vesForm` 0.02/s, `vesLipid` 24, `vesCapture` 0.5 |
+| **Size** | Radius ∝ √membrane (radius = 0.12·√lipid tiles); bigger vesicles jiggle less | `vesJiggle` 0.15 |
+| **Membrane growth** | Takes up free lipid from its tile, scaled by contents n/(n + K) (osmotic pressure of the enclosed chains drives growth, so empty bubbles barely grow), and gets **one lipid per synthase action inside** (the synthase turns internal M into membrane) | `vesUptake` 0.02/s, `vesOsmotic` K = 5 |
+| **Permeability** | M flows in or out toward equal amounts inside and outside. Long chains can't cross | `vesPerm` 0.5/s |
+| **Leak** | Chains of at most `vesLeakLen` letters (and short new copies) escape to the tile with chance `vesLeak` per second. This purges tag parasites from protocells (real fatty-acid membranes let short oligomers through) | `vesLeakLen` 4, `vesLeak` 0.5/s |
+| **Decay** | The membrane and the internal M slowly decay to N (energy leaves as heat) | `vesDecay` 0.005/s |
+| **Division** | When membrane ≥ `vesDivide` × `vesLipid`, the vesicle splits: half the membrane and half the M go to a daughter next to it, and each chain goes to one side at random. The parent keeps its id; both count one more generation | `vesDivide` 2.0 |
+| **Burst** | When membrane < `vesBurst` × `vesLipid`, it bursts: the membrane becomes free lipid, M returns to the tile, and the chains are released | `vesBurst` 0.5 |
+
+**Inside a vesicle**, chains follow the same rules as free chains (breakage, fraying, growth, copying, mutation), but they only meet the chains of their own vesicle and use its internal M. No new dimers form inside.
+
+**Why this matters:** a replicase inside a vesicle copies only its own vesicle-mates, so its lineage stays together. A vesicle whose contents include a synthase grows its own membrane, divides faster, and passes the genes to both daughters. Parasites can still arise inside, but they only harm their own vesicle. Selection now acts on **whole vesicles**: the first protocells.
 
 ## 5. Tools (what you can do to the world)
 | Tool | What it does |
 |---|---|
 | **Inspect** (key I, left click) | Shows a tile's fields, light, vent and current, and its chains with motif letters coloured. When zoomed in, selects one chain and follows it until it changes |
-| **Seed** (key S, left click) | Injects copies of a typed sequence. Their letters are taken from that tile's M, then N, so matter stays conserved |
+| **Seed** (key S, left click) | Injects copies of a typed sequence, optionally wrapped in a new vesicle (a protocell). Their letters and the membrane are taken from that tile's fields, so matter stays conserved |
 | **Presets** | Save and load all parameters (`presets/<name>.txt`, `--preset FILE`) |
 | **Sliders** | Every parameter above can be changed live |
 
 ## 6. Not yet in the simulation
-- Vesicles and membranes (step 3)
 - Energy capture by protocells (step 4)
 - Movement abilities, sensing, metabolism (planned abilities)
 - Multicellularity (step 5)

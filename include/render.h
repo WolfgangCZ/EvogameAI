@@ -27,6 +27,9 @@ void RendererFree(Renderer *r);
 #define GLYPH_MIN_ZOOM   5.0f
 #define GLYPH_MAX_COUNT  80000   /* per frame; beyond this glyphs are skipped */
 
+/* Zoom at which vesicle membranes are drawn as circles */
+#define VES_MIN_ZOOM     1.5f
+
 /* Glyph radius in world units for a chain of `len` letters (area ~ length). */
 static inline float GlyphRadius(int len) {
     return (float)TILE_PX * (0.05f + 0.022f * (float)len);

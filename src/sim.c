@@ -4,14 +4,20 @@
 #include <assert.h>
 #include <stdlib.h>
 
-Simulation *SimCreate(uint64_t seed, int chainCapacity) {
+Simulation *SimCreate(uint64_t seed, int chainCapacity, int vesCapacity) {
     Simulation *s = calloc(1, sizeof(Simulation));
     if (!s) return NULL;
     if (!EnvCreate(&s->env, seed)) {
         free(s);
         return NULL;
     }
-    if (!ChainSysCreate(&s->chains, chainCapacity)) {
+    if (!ChainSysCreate(&s->chains, chainCapacity, vesCapacity)) {
+        EnvDestroy(&s->env);
+        free(s);
+        return NULL;
+    }
+    if (!VesSysCreate(&s->ves, vesCapacity)) {
+        ChainSysDestroy(&s->chains);
         EnvDestroy(&s->env);
         free(s);
         return NULL;
@@ -21,6 +27,7 @@ Simulation *SimCreate(uint64_t seed, int chainCapacity) {
 
 void SimDestroy(Simulation *s) {
     if (!s) return;
+    VesSysDestroy(&s->ves);
     ChainSysDestroy(&s->chains);
     EnvDestroy(&s->env);
     free(s);
@@ -33,18 +40,23 @@ void SimStep(Simulation *s) {
     uint32_t tick = (uint32_t)s->tick;
     Env *e = &s->env;
     ChainSys *cs = &s->chains;
+    VesSys *vs = &s->ves;
     double t0 = TimerNow(), t1;
 
     EnvTransport(e, tick);        PHASE_END(PHASE_TRANSPORT);
     EnvReact(e, tick);            PHASE_END(PHASE_REACT);
-    ChainMove(cs, e, tick);       PHASE_END(PHASE_CH_MOVE);
-    ChainSort(cs);                PHASE_END(PHASE_CH_SORT);
-    ChainReact(cs, e, tick);      PHASE_END(PHASE_CH_REACT);
-    ChainCommit(cs, e, tick);     PHASE_END(PHASE_CH_COMMIT);
+    VesMove(vs, e, tick);
+    VesSort(vs);                  PHASE_END(PHASE_VES_MOVE);
+    ChainMove(cs, e, vs, tick);   PHASE_END(PHASE_CH_MOVE);
+    ChainSort(cs, vs);            PHASE_END(PHASE_CH_SORT);
+    ChainReact(cs, vs, e, tick);  PHASE_END(PHASE_CH_REACT);
+    VesCommit(vs, tick);          PHASE_END(PHASE_VES_COMMIT);
+    ChainCommit(cs, vs, tick);
+    VesStats(vs);                 PHASE_END(PHASE_CH_COMMIT);
 
     /* Field totals were computed before chain chemistry; apply its net change,
        then check conservation over fields + chains. */
-    int64_t sum = cs->letters;
+    int64_t sum = cs->letters + vs->lipidTotal + vs->mTotal;
     for (int f = 0; f < FIELD_COUNT; f++) {
         e->total[f] += cs->fieldDelta[f];
         sum += e->total[f];
@@ -67,6 +79,11 @@ void SimStep(Simulation *s) {
         v[HS_STABILIZERS]= (float)(cs->withAbility[ABIL_STABILIZER][0] + cs->withAbility[ABIL_STABILIZER][1]);
         v[HS_REP_EXACT]  = (float)cs->withAbility[ABIL_REPLICASE][1];
         v[HS_AVG_LEN]    = cs->count ? (float)cs->letters / (float)cs->count : 0.0f;
+        v[HS_VESICLES]   = (float)vs->count;
+        v[HS_ENCLOSED]   = (float)vs->enclosed;
+        v[HS_VES_REP]    = (float)vs->withAbility[ABIL_REPLICASE][1];
+        v[HS_VES_SYN]    = (float)vs->withAbility[ABIL_SYNTHASE][1];
+        v[HS_VES_DIV]    = (float)cs->ev.vesDivided / FIXED_DT;
         HistoryRecord(&s->history, v, HS_COUNT);
     }
 
@@ -81,7 +98,7 @@ void SimResetProfile(Simulation *s) {
 
 const char *SimPhaseName(SimPhase p) {
     static const char *names[PHASE_COUNT] = {
-        "transport", "react", "ch.move", "ch.sort", "ch.react", "ch.commit"
+        "transport", "react", "ves.move", "ch.move", "ch.sort", "ch.react", "ves.commit", "ch.commit"
     };
     return (p >= 0 && p < PHASE_COUNT) ? names[p] : "?";
 }
