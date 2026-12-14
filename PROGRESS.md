@@ -313,7 +313,7 @@ Complementary copying makes replication two-step and slower, strongly couples it
 - User test: `build.ps1 -Run` with latest code (incl. local temperature) works; short bench 2.56 ms/tick, conservation OK.
 - Equilibrium bench (GCC, 16 threads, `--warmup 30000`, sim 517 s, 35k chains, 3.1k vesicles): 3.33 ms/tick; transport 1.56 (47%), ch.sort 0.36, react 0.35, ch.react 0.35. Not comparable to earlier MSVC numbers (other machine, 6 threads).
 
-**2-hour run** (complement on, no seeding, 432k ticks): no exact replicase ever appeared (partials 0–5). With complement off replicators ignite by ~1000 s. Next: thermophoresis (thermal traps).
+**2-hour run** (complement on, no seeding, 432k ticks): no exact replicase ever appeared (partials 0–5). With complement off replicators ignite by ~1000 s. Decision (user): `complement` **off by default**; the mechanism stays available (`--set complement=1`). Next: thermophoresis (thermal traps).
 
 ## Perf: fused transport (user suggestion) ✅
 - All three fields in one pass (2 parallel regions/tick instead of 6), current weights computed once per tile, split of T via one reciprocal instead of 4 × 64-bit divisions (exact fix-up keeps the sum = T), outflows stored interleaved (16 B per tile per field), `schedule(dynamic, 4)`

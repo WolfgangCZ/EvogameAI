@@ -140,7 +140,7 @@ void ChainParamsDefault(ChainParams *p) {
     p->synthRate  = 1.0f;
     p->stabilizer = 0.5f;
     p->ligase     = 1.0f;
-    p->complement = 1.0f;
+    p->complement = 0.0f;   /* off by default: complementary replicators did not ignite (2 h test) */
     p->melt       = 0.05f;
     p->meltExp    = 6.0f;
     p->tagLen     = 3.0f;
