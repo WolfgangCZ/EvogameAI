@@ -213,17 +213,23 @@ Color GlyphColor(AbilBits abil, int len, bool *exact) {
     return (Color){ g, g, g, 255 };
 }
 
-/* Individual chains in the visible tiles. Iterates tiles column by column
-   (with wrap copies left/right of the world), using the tile-sorted chain
-   ranges, so cost is proportional to what is on screen. */
-static void DrawChainGlyphs(const Simulation *s, Camera2D cam, int vpW, int vpH) {
-    Vector2 w0 = GetScreenToWorld2D((Vector2){ 0, 0 }, cam);
-    Vector2 w1 = GetScreenToWorld2D((Vector2){ (float)vpW, (float)vpH }, cam);
-    int cx0 = (int)floorf(w0.x / TILE_PX) - 1, cx1 = (int)floorf(w1.x / TILE_PX) + 1;
-    int cy0 = (int)floorf(w0.y / TILE_PX) - 1, cy1 = (int)floorf(w1.y / TILE_PX) + 1;
-    if (cy0 < 0) cy0 = 0;
-    if (cy1 > FIELD_H - 1) cy1 = FIELD_H - 1;
-    if (cx1 - cx0 > 3 * FIELD_W) return;
+/* Visible tile range (with one tile margin); false when the view spans too much. */
+static bool VisibleTiles(Camera2D cam, int vpW, int vpH, Vector2 *w0, Vector2 *w1,
+                         int *cx0, int *cx1, int *cy0, int *cy1) {
+    *w0 = GetScreenToWorld2D((Vector2){ 0, 0 }, cam);
+    *w1 = GetScreenToWorld2D((Vector2){ (float)vpW, (float)vpH }, cam);
+    *cx0 = (int)floorf(w0->x / TILE_PX) - 1; *cx1 = (int)floorf(w1->x / TILE_PX) + 1;
+    *cy0 = (int)floorf(w0->y / TILE_PX) - 1; *cy1 = (int)floorf(w1->y / TILE_PX) + 1;
+    if (*cy0 < 0) *cy0 = 0;
+    if (*cy1 > FIELD_H - 1) *cy1 = FIELD_H - 1;
+    return *cx1 - *cx0 <= 3 * FIELD_W;
+}
+
+/* Glyph-mode backdrop: darkened field and tile grid (drawn under vesicles and glyphs). */
+static void DrawGlyphBackdrop(Camera2D cam, int vpW, int vpH) {
+    Vector2 w0, w1;
+    int cx0, cx1, cy0, cy1;
+    if (!VisibleTiles(cam, vpW, vpH, &w0, &w1, &cx0, &cx1, &cy0, &cy1)) return;
 
     /* Darken the field so glyphs read clearly */
     DrawRectangleRec((Rectangle){ w0.x, w0.y, w1.x - w0.x, w1.y - w0.y }, (Color){ 0, 0, 0, 140 });
@@ -239,6 +245,17 @@ static void DrawChainGlyphs(const Simulation *s, Camera2D cam, int vpW, int vpH)
             DrawLineEx((Vector2){ (float)(cx0 * TILE_PX), (float)(cy * TILE_PX) },
                        (Vector2){ (float)((cx1 + 1) * TILE_PX), (float)(cy * TILE_PX) }, thick, gc);
     }
+}
+
+/* Individual chains in the visible tiles. Iterates tiles column by column
+   (with wrap copies left/right of the world), using the tile-sorted chain
+   ranges, so cost is proportional to what is on screen. With `dimFree`
+   (membranes shown), free chains are faded and enclosed ones get a dark
+   outline, so protocell contents stand out. */
+static void DrawChainGlyphs(const Simulation *s, Camera2D cam, int vpW, int vpH, bool dimFree) {
+    Vector2 w0, w1;
+    int cx0, cx1, cy0, cy1;
+    if (!VisibleTiles(cam, vpW, vpH, &w0, &w1, &cx0, &cx1, &cy0, &cy1)) return;
 
     const ChainSys *cs = &s->chains;
     const float ringW = 1.5f / cam.zoom;
@@ -255,8 +272,11 @@ static void DrawChainGlyphs(const Simulation *s, Camera2D cam, int vpW, int vpH)
                 Color col = GlyphColor(cs->a.abil[k], len, &exact);
                 Vector2 p = { cs->a.x[k] * TILE_PX + shift, cs->a.y[k] * TILE_PX };
                 float r = GlyphRadius(len);
+                bool inside = cs->a.ves[k] >= 0;
+                if (dimFree && !inside) col.a = 110;
+                if (dimFree && inside) DrawPoly(p, 6, r + 1.5f * ringW, 0.0f, (Color){ 0, 0, 0, 220 });
                 DrawPoly(p, 6, r, 0.0f, col);
-                if (exact) DrawPolyLinesEx(p, 6, r + 2.0f * ringW, 0.0f, ringW, WHITE);
+                if (exact) DrawPolyLinesEx(p, 6, r + 2.0f * ringW, 0.0f, ringW, (Color){ 255, 255, 255, col.a });
             }
         }
     }
@@ -271,8 +291,10 @@ static Color MembraneColor(float p) {
 }
 
 /* Vesicle membranes as circles, fill tinted by contents, ring by membrane type.
-   Culled to the view; vesicles are few compared to chains, so a linear pass is fine. */
-static void DrawVesicles(const Simulation *s, Camera2D cam, int vpW, int vpH) {
+   Drawn in two passes around the chain glyphs (fill under, ring over) so
+   enclosed chains are not washed out. Culled to the view; vesicles are few
+   compared to chains, so a linear pass is fine. */
+static void DrawVesicles(const Simulation *s, Camera2D cam, int vpW, int vpH, bool ring) {
     const VesSys *vs = &s->ves;
     Vector2 w0 = GetScreenToWorld2D((Vector2){ 0, 0 }, cam);
     Vector2 w1 = GetScreenToWorld2D((Vector2){ (float)vpW, (float)vpH }, cam);
@@ -294,9 +316,9 @@ static void DrawVesicles(const Simulation *s, Camera2D cam, int vpW, int vpH) {
             if (ABIL_Q(ab, ABIL_REPLICASE))  fill = (Color){ 255, 70, 70, 90 };
             if (vs->a.nChains[i] == 0) fill.a = 15;
             Vector2 c = { x, y };
-            DrawCircleSector(c, r, 0.0f, 360.0f, segs, fill);
-            DrawRing(c, r - ringW, r, 0.0f, 360.0f, segs,
-                     MembraneColor((vs->a.pN[i] + vs->a.pM[i] + vs->a.pL[i]) * (1.0f / 3.0f)));
+            if (!ring) DrawCircleSector(c, r, 0.0f, 360.0f, segs, fill);
+            else DrawRing(c, r - ringW, r, 0.0f, 360.0f, segs,
+                          MembraneColor((vs->a.pN[i] + vs->a.pM[i] + vs->a.pL[i]) * (1.0f / 3.0f)));
         }
     }
 }
@@ -322,7 +344,11 @@ void RenderWorld(Renderer *r, const Simulation *s, const SimSettings *st, Camera
                      (Color){ 255, 110, 40, 255 });
     }
 
-    if (cam.zoom >= GLYPH_MIN_ZOOM && st->showGlyphs) DrawChainGlyphs(s, cam, vpW, vpH);
-    if (cam.zoom >= VES_MIN_ZOOM && st->showVesicles) DrawVesicles(s, cam, vpW, vpH);
+    bool glyphs = cam.zoom >= GLYPH_MIN_ZOOM && st->showGlyphs;
+    bool ves    = cam.zoom >= VES_MIN_ZOOM && st->showVesicles;
+    if (glyphs) DrawGlyphBackdrop(cam, vpW, vpH);
+    if (ves)    DrawVesicles(s, cam, vpW, vpH, false);   /* fill under the chains */
+    if (glyphs) DrawChainGlyphs(s, cam, vpW, vpH, ves);
+    if (ves)    DrawVesicles(s, cam, vpW, vpH, true);    /* membrane ring on top */
     if (st->showCurrents) DrawCurrents(&s->env, s->env.p.currentStrength);
 }

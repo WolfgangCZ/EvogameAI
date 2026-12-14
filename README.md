@@ -71,7 +71,7 @@ Prints the parameters, ms/tick per phase, the matter totals, chain statistics, t
 
 The panel shows field totals, matter-conservation status, energy in/out and perf. Below, scrollable tabs with collapsible sections: **WORLD** (environment sliders, charts), **CHAINS** (chain stats per ability, sliders, charts), **VESICLES** (counts, contents, mean permeability, sliders, charts), **TOOLS** (click tool, seed sequence, presets, display options).
 
-Zoom in to 1.5× or more to see vesicles as circles: fill = contents (red replicase, yellow synthase, blue stabilizer, faint = empty), ring = membrane type (cyan tight, amber default, red leaky). Zoom in to 5× or more to see individual chains: size = length, red replicase, yellow synthase, blue stabilizer, grey none, dim = one mismatch, white ring = exact motif.
+Zoom in to 1.5× or more to see vesicles as circles: fill = contents (red replicase, yellow synthase, violet pigment, green ligase, blue stabilizer, faint = empty), ring = membrane type (cyan tight, amber default, red leaky). Zoom in to 5× or more to see individual chains: size = length, red replicase, yellow synthase, violet pigment, green ligase, blue stabilizer, grey none, dim = one mismatch, white ring = exact motif. With membranes shown, chains inside a vesicle have a dark outline and are drawn above the vesicle fill; free chains are faded.
 
 ## Architecture
 | Module | Responsibility |
