@@ -322,7 +322,8 @@ Complementary copying makes replication two-step and slower, strongly couples it
 
 ### Step 3h — Complementary copying removed ✅
 - User decision: too many mechanics for no gain (never ignited on its own, thermophoresis didn't help). Removed: `complement`/`melt`/`meltExp`, per-chain `dup` byte, duplex stats/chart/glyphs, inspector minus-strand line
-- Kept: local temperature (breakage/decay × heat, copying × (2 − heat), HEAT view), thermophoresis
+- Kept: local temperature (breakage/decay × heat, copying × (2 − heat), HEAT view)
+- Thermophoresis (3g) removed too: added only for complementary copying, no effect
 - 1 vs 20 threads bit-identical, conservation OK
 
 ## Perf: fused transport (user suggestion) ✅

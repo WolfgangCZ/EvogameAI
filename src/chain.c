@@ -144,7 +144,6 @@ void ChainParamsDefault(ChainParams *p) {
     p->synthRate  = 1.0f;
     p->stabilizer = 0.5f;
     p->ligase     = 1.0f;
-    p->thermo     = 0.3f;
     p->tagLen     = 3.0f;
     p->tagMiss    = 0.05f;
     p->jiggle     = 0.5f;
@@ -289,12 +288,6 @@ void ChainMove(ChainSys *cs, const Env *e, const VesSys *vs, uint32_t tick) {
         jigLen[l] = cs->p.jiggle * sqrtf(FIXED_DT) * 1.732f * sqrtf(2.0f / (float)(l < 2 ? 2 : l));
     const float sink = cs->p.sink * FIXED_DT;
     const float yMax = (float)FIELD_H - 0.001f;
-    /* Thermophoresis: drift = -thermo · len · ∇heat. heat's gradient is the static
-       plume/light gradients times this tick's global factors (see EnvHeat). */
-    const float thA = cs->p.thermo * FIXED_DT * e->cyc.heat * e->p.ventHeat * e->cyc.vent;
-    const float thB = cs->p.thermo * FIXED_DT * e->cyc.heat * e->p.sunHeat * e->cyc.day;
-    const float thMax = 0.5f;   /* max drift per tick, tiles (stability) */
-    const bool thermo = cs->p.thermo > 0.0f;
     const VesArrays *va = &vs->a;
     ChainArrays *a = &cs->a;
     int n = cs->count, i;
@@ -326,16 +319,8 @@ void ChainMove(ChainSys *cs, const Env *e, const VesSys *vs, uint32_t tick) {
             int cw = cy * FIELD_W + (cx == 0 ? FIELD_W - 1 : cx - 1);
             float u  = 0.5f * (e->faceE[c] + e->faceE[cw]);
             float vv = 0.5f * (e->faceS[c] + (cy > 0 ? e->faceS[c - FIELD_W] : 0.0f));
-            float tx = 0.0f, ty = 0.0f;
-            if (thermo) {
-                float L = (float)a->len[i];
-                tx = -L * thA * e->plumeGx[c];
-                ty = -L * (thA * e->plumeGy[c] + thB * e->lightGy[c]);
-                tx = fminf(fmaxf(tx, -thMax), thMax);
-                ty = fminf(fmaxf(ty, -thMax), thMax);
-            }
-            x = WrapX(x + u * flow + jx + tx);
-            y += vv * flow + jy + sink + ty;
+            x = WrapX(x + u * flow + jx);
+            y += vv * flow + jy + sink;
         }
         if (y < 0.0f) y = 0.0f;
         if (y > yMax) y = yMax;
