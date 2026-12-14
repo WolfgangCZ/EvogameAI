@@ -94,7 +94,7 @@ At most one of the "change" events (break or fray) happens to a chain per tick.
 | **Copying** (replicase only) | See below | `copy` 5 |
 | **Synthesis** (synthase only) | One M becomes L | `synth` 1 |
 | **Light capture** (pigment only) | One N becomes M, chance `pigment` × light × day per second | `pigment` 2 |
-| **Movement** | Carried by the current, plus a random Brownian jiggle. Longer chains jiggle less (step ∝ √(2/length)). Optional sinking | `jiggle` 0.5, `sink` 0 |
+| **Movement** | Free chains: carried by the current, plus a random Brownian jiggle. Longer chains jiggle less (step ∝ √(2/length)). Optional sinking. Enclosed chains ride with their vesicle at a fixed offset (no jiggle: position inside does not affect chemistry) | `jiggle` 0.5, `sink` 0 |
 
 #### Copying in detail (how replication and evolution happen)
 1. A replicase picks a **random chain in its own tile** as the template. It may pick itself.

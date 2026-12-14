@@ -297,15 +297,13 @@ void ChainMove(ChainSys *cs, const Env *e, const VesSys *vs, uint32_t tick) {
 #pragma omp parallel for schedule(static)
     for (i = 0; i < n; i++) {
         float x = a->x[i], y = a->y[i];
-        uint32_t h = Hash32((uint32_t)i, tick, 7u);
-        float jig = jigLen[a->len[i]];
-        float jx = ((float)(h & 0xFFFFu) * (1.0f / 65535.0f) - 0.5f) * 2.0f * jig;
-        float jy = ((float)(h >> 16)     * (1.0f / 65535.0f) - 0.5f) * 2.0f * jig;
         int v = a->ves[i];
         if (v >= 0) {
-            /* Enclosed: ride along with the vesicle, jiggle inside, stay within 0.7 r */
+            /* Enclosed: ride along with the vesicle at a fixed offset (no jiggle:
+               chemistry inside is per vesicle, position only matters for display
+               and burst release), stay within 0.7 r */
             float vx = va->x[v], vy = va->y[v], lim = 0.7f * va->r[v];
-            float ox = x + va->dx[v] + jx - vx, oy = y + va->dy[v] + jy - vy;
+            float ox = x + va->dx[v] - vx, oy = y + va->dy[v] - vy;
             if (ox >  FIELD_W * 0.5f) ox -= FIELD_W;
             if (ox < -FIELD_W * 0.5f) ox += FIELD_W;
             float d2 = ox * ox + oy * oy;
@@ -316,6 +314,10 @@ void ChainMove(ChainSys *cs, const Env *e, const VesSys *vs, uint32_t tick) {
             x = WrapX(vx + ox);
             y = vy + oy;
         } else {
+            uint32_t h = Hash32((uint32_t)i, tick, 7u);
+            float jig = jigLen[a->len[i]];
+            float jx = ((float)(h & 0xFFFFu) * (1.0f / 65535.0f) - 0.5f) * 2.0f * jig;
+            float jy = ((float)(h >> 16)     * (1.0f / 65535.0f) - 0.5f) * 2.0f * jig;
             int c  = TileIndex(x, y);
             int cx = c % FIELD_W, cy = c / FIELD_W;
             int cw = cy * FIELD_W + (cx == 0 ? FIELD_W - 1 : cx - 1);

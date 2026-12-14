@@ -368,4 +368,8 @@ Complementary copying makes replication two-step and slower, strongly couples it
 | rep+syn+stab (shorter) | 35.6k | 66.7k | 142k | – |
 
 - **Finding:** pigment helps (+25% early, +7% at 600 s vs the same genome without it) but the gene is still slowly lost: M is not scarce (vents + light make plenty) and captured M leaks out through the membrane (pM stays ~1). The 6 extra letters cost more (slower copying) than the energy gains
+
+### Visual: enclosed chains distinct
+- Vesicle fill drawn under glyphs, ring over; enclosed chains round with dark outline, free chains faded hexagons (membranes on)
+- Enclosed chains no longer jiggle (fixed offset in their vesicle; chemistry is per vesicle so nothing changes physically): ch.move 0.095 → 0.080 ms (86k chains, 62k enclosed, 20 threads). 1 vs 20 threads bit-identical
 ## Step 5 — Multicellularity 🔲

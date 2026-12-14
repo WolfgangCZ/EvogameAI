@@ -344,8 +344,8 @@ static void ToolsTab(Lay *L, Simulation *s, UiState *ui) {
         Text(L, TextFormat("Glyphs appear at zoom >= %.0fx (wheel).", GLYPH_MIN_ZOOM), 10, dim, 13);
         Text(L, "Size = length; red replicase, yellow synthase,", 10, dim, 13);
         Text(L, "blue stabilizer, green ligase, violet pigment, grey none;", 10, dim, 13);
-        Text(L, "ring = exact motif. With membranes on: dark outline", 10, dim, 13);
-        Text(L, "= inside a vesicle, faded = free.", 10, dim, 13);
+        Text(L, "ring = exact motif. With membranes on: round with", 10, dim, 13);
+        Text(L, "dark outline = inside a vesicle, faded hexagon = free.", 10, dim, 13);
     }
 }
 

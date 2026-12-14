@@ -250,8 +250,8 @@ static void DrawGlyphBackdrop(Camera2D cam, int vpW, int vpH) {
 /* Individual chains in the visible tiles. Iterates tiles column by column
    (with wrap copies left/right of the world), using the tile-sorted chain
    ranges, so cost is proportional to what is on screen. With `dimFree`
-   (membranes shown), free chains are faded and enclosed ones get a dark
-   outline, so protocell contents stand out. */
+   (membranes shown), free chains are faded hexagons and enclosed ones are
+   round with a dark outline, so protocell contents stand out. */
 static void DrawChainGlyphs(const Simulation *s, Camera2D cam, int vpW, int vpH, bool dimFree) {
     Vector2 w0, w1;
     int cx0, cx1, cy0, cy1;
@@ -272,11 +272,17 @@ static void DrawChainGlyphs(const Simulation *s, Camera2D cam, int vpW, int vpH,
                 Color col = GlyphColor(cs->a.abil[k], len, &exact);
                 Vector2 p = { cs->a.x[k] * TILE_PX + shift, cs->a.y[k] * TILE_PX };
                 float r = GlyphRadius(len);
-                bool inside = cs->a.ves[k] >= 0;
-                if (dimFree && !inside) col.a = 110;
-                if (dimFree && inside) DrawPoly(p, 6, r + 1.5f * ringW, 0.0f, (Color){ 0, 0, 0, 220 });
-                DrawPoly(p, 6, r, 0.0f, col);
-                if (exact) DrawPolyLinesEx(p, 6, r + 2.0f * ringW, 0.0f, ringW, (Color){ 255, 255, 255, col.a });
+                if (dimFree && cs->a.ves[k] >= 0) {
+                    /* Enclosed: round "organelle" with a dark outline */
+                    DrawCircleV(p, r + 1.5f * ringW, (Color){ 0, 0, 0, 220 });
+                    DrawCircleV(p, r, col);
+                    if (exact) DrawRing(p, r + 0.5f * ringW, r + 2.0f * ringW, 0.0f, 360.0f, 16, WHITE);
+                } else {
+                    /* Free: hexagon, faded while membranes are shown */
+                    if (dimFree) col.a = 110;
+                    DrawPoly(p, 6, r, 0.0f, col);
+                    if (exact) DrawPolyLinesEx(p, 6, r + 2.0f * ringW, 0.0f, ringW, (Color){ 255, 255, 255, col.a });
+                }
             }
         }
     }
