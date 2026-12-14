@@ -330,10 +330,14 @@ int VesInject(VesSys *vs, ChainSys *cs, Env *e, int tile, int lipid,
     /* The injected chains are the last `got` of this tile's chain range: enclose them */
     int end = cs->tileStart[tile + 1];
     AbilBits ab = ChainAbilities(seq, len);
+    /* Spread them on a sunflower spiral inside the membrane: enclosed chains
+       don't jiggle, so they keep these offsets (golden angle 2.39996 rad) */
     for (int k = end - got; k < end; k++) {
+        int j = k - (end - got);
+        float rr = 0.6f * a->r[at] * sqrtf(((float)j + 0.5f) / (float)got), ang = 2.39996f * (float)j;
         cs->a.ves[k] = at;
-        cs->a.x[k] = a->x[at];
-        cs->a.y[k] = a->y[at];
+        cs->a.x[k] = a->x[at] + rr * cosf(ang);   /* < 0.4 tile from the tile centre: no wrap */
+        cs->a.y[k] = a->y[at] + rr * sinf(ang);
     }
     a->nChains[at] = got;
     a->abil[at] = ab;
