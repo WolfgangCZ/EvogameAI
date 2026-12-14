@@ -108,6 +108,7 @@ Arising spontaneously at our scale is unlikely without help. The plan is to make
 ## Step plan
 1. **Environment:** N/M/L fields, light patches, vents, diffusion + currents, activation/decay, conservation invariant, field visualization, benchmark.
 2. **Chains:** polymerization, breakage, motif functions, replicase copying with mutation. Replicators vs parasites.
+2b. **GUI:** extend raygui (pure C): tabs, scrollable/collapsible parameter groups, inspector for a selected chain/vesicle, ability/population charts, parameter presets, seed tool.
 3. **Vesicles:** spontaneous formation, growth, division, containment. First protocells.
 4. **Energy capture:** light-harvesting motif (proto-photosynthesis), so protocells can use light directly.
 5. **Multicellularity:** adhesion, clusters, specialization.

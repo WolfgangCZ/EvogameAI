@@ -156,6 +156,8 @@ Creature/NN simulation replaced (last version: commit `b2dbd8f`). Design: [DESIG
 - Transport is ~78% of the tick. Possible optimizations later: transport only every 2nd tick for slow fields, or fusing fields into one pass
 
 ## Step 2 — Chains 🔲
+## Step 2b — GUI (extend raygui, pure C) 🔲
+- Tabs, scrollable/collapsible parameter groups, inspector for selected chain/vesicle, ability/population charts, parameter presets (save/load), seed tool
 ## Step 3 — Vesicles 🔲
 ## Step 4 — Energy capture 🔲
 ## Step 5 — Multicellularity 🔲
