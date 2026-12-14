@@ -261,5 +261,25 @@ Matter conservation OK in all runs.
 **Diagnosis:** the limiting factor was genome breakage (18 letters break ~0.05/s, faster than they were copied), not membranes. With a protective interior protocells persist.
 **Known limitations:** synthase-carrying vesicles still decline slowly over 20 min (23k → 6k); free soup grows to ~1M chains from released replicases (perf: ~8 ms/tick at that size). Membrane permeability shows only weak selection so far.
 
+### Step 3c — Ligase (repair ability)
+- Fourth ability `CBADAC`: a break in a group (tile or vesicle) is sealed with chance sL/(sL+1), L = ligases in the group; counted lazily at the group's first break
+
+| Run | Genome | Shield | At 1200 s: vesicles with exact rep / syn / lig |
+|---|---|---|---|
+| V | rep+syn+stab+lig (24) | 1 (none) | 95 / 6 / 0 (extinct trend) |
+| W | rep+syn+stab+lig (24) | 0.3 | 3,591 / 3,950 / 563 |
+| X | rep+syn+stab (18) | 0.3 | 2,782 / 1,265 / – |
+
+Ligase helps (synthase protocells 3× the control) but is itself lost: its benefit goes to the whole group (a public good), so mutants without it free-ride.
+
+## Planned mechanisms (order agreed)
+1. **Environmental cycles**: day/night, temperature, wet/dry phases modulating rates
+2. **Complementary copying**: copies are complementary strands (A↔B, C↔D), duplexes need heat to separate; minus strands inactive
+3. **Recombination**: template switching during copying (hybrid copies, gene linking)
+4. **Vesicle fusion + lipid competition**: merging contents (horizontal transfer), better membranes steal lipid
+5. **Mineral surfaces**: clay catalysis map (polymerization, vesicle formation)
+6. **Lineage tracking**: parent ids, family tree, gene origin times
+7. (long term) **Peptides / translation**
+
 ## Step 4 — Energy capture 🔲
 ## Step 5 — Multicellularity 🔲

@@ -17,7 +17,8 @@ typedef enum {
     ABIL_REPLICASE = 0,   /* copies a chain in the same tile */
     ABIL_SYNTHASE,        /* converts local monomer into lipid */
     ABIL_STABILIZER,      /* halves own breakage */
-    ABIL_COUNT
+    ABIL_LIGASE,          /* seals breaks of chains in its group (tile or vesicle) */
+    ABIL_COUNT            /* max 4: 2 bits each in a uint8 */
 } AbilityId;
 
 /* Ability quality per chain: 2 bits per ability in a uint8.
@@ -44,6 +45,8 @@ typedef struct {
     float mutation;       /* per-letter copy error probability */
     float synthRate;      /* M→L conversions per second by an exact synthase */
     float stabilizer;     /* breakage multiplier with exact stabilizer */
+    float ligase;         /* repair strength s: a break in a group is sealed with chance
+                             sL/(sL+1), L = ligases in the group (exact 1, one mismatch 0.5) */
     float tagLen;         /* template recognition: first N letters must match the replicase's own (0 = off) */
     float tagMiss;        /* copy-rate factor for templates without the matching tag */
     float jiggle;         /* Brownian step of a 2-letter chain, tiles per sqrt(second);
@@ -65,6 +68,7 @@ typedef struct {
     int64_t dimers;           /* spontaneous new chains */
     int64_t elongations;
     int64_t breaks;
+    int64_t repairs;          /* breaks sealed by a ligase */
     int64_t copiesReplicase;  /* copies whose template carries a replicase motif */
     int64_t copiesOther;      /* copies of chains without one (parasitic) */
     int64_t mutants;          /* copies with at least one error */

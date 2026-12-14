@@ -54,6 +54,7 @@ An ability exists when a short letter pattern (a **motif**) appears anywhere in 
 | **Replicase** | `ACDBBAC` (7 letters) | Copies chains in its tile | full rate | half rate |
 | **Synthase** | `DCCABD` (6 letters) | Turns local M into L | 1 per second (`synth`) | half |
 | **Stabilizer** | `BDADB` (5 letters) | Protects the chain from breaking and fraying | × `stabilizer` 0.5 | × 0.75 |
+| **Ligase** | `CBADAC` (6 letters) | Repairs others: when any chain in its group (same tile if free, same vesicle if enclosed) breaks, the break is sealed with chance sL/(sL+1), L = number of ligases in the group | `ligase` s = 1 (one exact ligase seals 50%) | counts as 0.5 ligase |
 
 Longer motifs are rarer by chance (about 4⁻ᵏ per position), so stabilizers appear most often and replicases least often.
 

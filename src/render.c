@@ -73,12 +73,13 @@ static void FillPixels(Renderer *r, const Simulation *s, int mode) {
                 float sl = sqrtf(lt);
                 float R = 4 + 14 * sl, G = 8 + 30 * sl, B = 18 + 45 * sl;
                 if (ncs > 0) {
-                    int rep = 0, syn = 0, stab = 0;
+                    int rep = 0, syn = 0, stab = 0, lig = 0;
                     for (int k = cs0; k < cs0 + ncs; k++) {
                         uint8_t ab = cs->a.abil[k];
                         rep  += ABIL_Q(ab, ABIL_REPLICASE)  != 0;
                         syn  += ABIL_Q(ab, ABIL_SYNTHASE)   != 0;
                         stab += ABIL_Q(ab, ABIL_STABILIZER) != 0;
+                        lig  += ABIL_Q(ab, ABIL_LIGASE)     != 0;
                     }
                     float t = fminf(sqrtf((float)ncs / 6.0f), 1.0f);
                     R += 150 * t; G += 150 * t; B += 150 * t;           /* plain chains: grey-white */
@@ -87,6 +88,7 @@ static void FillPixels(Renderer *r, const Simulation *s, int mode) {
                     G -= 120 * fminf(rep * invN * 2.0f, 1.0f);
                     R += 200 * syn * invN; G += 180 * syn * invN;         /* synthase: yellow */
                     B += 255 * stab * invN;                              /* stabilizer: blue */
+                    G += 220 * lig * invN; R -= 80 * lig * invN;          /* ligase: green */
                 }
                 px = (Color){ U8(R), U8(G), U8(B), 255 };
             } break;
@@ -106,6 +108,7 @@ static void FillPixels(Renderer *r, const Simulation *s, int mode) {
                     R = 150; G = 130; B = 60;                               /* empty: dull yellow */
                     if (filled) { R = 230; G = 210; B = 120; }
                     if (ABIL_Q(ab, ABIL_STABILIZER)) { B = 255; }
+                    if (ABIL_Q(ab, ABIL_LIGASE))     { R = 80; G = 230; B = 140; }
                     if (ABIL_Q(ab, ABIL_SYNTHASE))   { R = 255; G = 240; B = 40; }
                     if (ABIL_Q(ab, ABIL_REPLICASE))  { R = 255; G = 70;  B = 70; }
                 }
@@ -157,7 +160,7 @@ static void DrawCurrents(const Env *e, float strength) {
 
 Color GlyphColor(uint8_t abil, int len, bool *exact) {
     static const Color abCol[ABIL_COUNT] = {
-        { 255, 70, 70, 255 }, { 245, 215, 60, 255 }, { 90, 140, 255, 255 }
+        { 255, 70, 70, 255 }, { 245, 215, 60, 255 }, { 90, 140, 255, 255 }, { 70, 220, 130, 255 }
     };
     for (int ab = 0; ab < ABIL_COUNT; ab++) {   /* priority: registry order */
         uint32_t q = ABIL_Q(abil, ab);
@@ -247,6 +250,7 @@ static void DrawVesicles(const Simulation *s, Camera2D cam, int vpW, int vpH) {
             uint8_t ab = vs->a.abil[i];
             Color fill = { 200, 190, 120, 40 };
             if (ABIL_Q(ab, ABIL_STABILIZER)) fill = (Color){ 90, 140, 255, 70 };
+            if (ABIL_Q(ab, ABIL_LIGASE))     fill = (Color){ 70, 220, 130, 75 };
             if (ABIL_Q(ab, ABIL_SYNTHASE))   fill = (Color){ 245, 215, 60, 80 };
             if (ABIL_Q(ab, ABIL_REPLICASE))  fill = (Color){ 255, 70, 70, 90 };
             if (vs->a.nChains[i] == 0) fill.a = 15;

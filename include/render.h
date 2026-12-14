@@ -35,7 +35,7 @@ static inline float GlyphRadius(int len) {
     return (float)TILE_PX * (0.05f + 0.022f * (float)len);
 }
 
-/* Glyph colour: replicase red, synthase yellow, stabilizer blue, plain grey;
+/* Glyph colour: replicase red, synthase yellow, stabilizer blue, ligase green, plain grey;
    one-mismatch motifs are dimmer. *exact is set if the shown motif is exact. */
 Color GlyphColor(uint8_t abil, int len, bool *exact);
 

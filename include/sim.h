@@ -34,6 +34,7 @@ typedef enum {
     HS_COPY_OTHER,         /* copies/s of other templates (parasitic) */
     HS_SYNTHASES,          /* chains with a synthase motif (exact + partial) */
     HS_STABILIZERS,        /* chains with a stabilizer motif (exact + partial) */
+    HS_LIGASES,            /* chains with a ligase motif (exact + partial) */
     HS_REP_EXACT,          /* chains with an exact replicase motif */
     HS_AVG_LEN,            /* average chain length */
     HS_VESICLES,           /* vesicle count */

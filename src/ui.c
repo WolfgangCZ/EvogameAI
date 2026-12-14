@@ -123,7 +123,7 @@ static const Color kFieldCol[FIELD_COUNT] = {
     { 200, 150, 100, 255 }, { 80, 230, 110, 255 }, { 240, 210, 60, 255 }
 };
 static const Color kAbilCol[ABIL_COUNT] = {
-    { 255, 90, 90, 255 }, { 240, 210, 60, 255 }, { 110, 150, 255, 255 }
+    { 255, 90, 90, 255 }, { 240, 210, 60, 255 }, { 110, 150, 255, 255 }, { 80, 220, 140, 255 }
 };
 
 static void WorldTab(Lay *L, Simulation *s) {
@@ -155,8 +155,9 @@ static void ChainsTab(Lay *L, Simulation *s) {
         }
         float inv = 1.0f / FIXED_DT;
         Color c = { 170, 190, 210, 255 };
-        Text(L, TextFormat("per s: new %.0f  break %.0f  fray %.0f",
-                           cs->ev.dimers * inv, cs->ev.breaks * inv, cs->ev.frays * inv), 10, c, 13);
+        Text(L, TextFormat("per s: new %.0f  break %.0f  repaired %.0f  fray %.0f",
+                           cs->ev.dimers * inv, cs->ev.breaks * inv, cs->ev.repairs * inv,
+                           cs->ev.frays * inv), 10, c, 13);
         Text(L, TextFormat("copies/s: replicase %.0f / other %.0f",
                            cs->ev.copiesReplicase * inv, cs->ev.copiesOther * inv), 10, c, 13);
         if (cs->ev.dropped)
@@ -168,12 +169,12 @@ static void ChainsTab(Lay *L, Simulation *s) {
     if (Section(L, 8, "Charts")) {
         const History *h = &s->history;
         int sC[] = { HS_CHAINS }, sLen[] = { HS_AVG_LEN }, sRx[] = { HS_REP_EXACT };
-        int sA[] = { HS_REPLICASES, HS_SYNTHASES, HS_STABILIZERS };
+        int sA[] = { HS_REPLICASES, HS_SYNTHASES, HS_STABILIZERS, HS_LIGASES };
         int sP[] = { HS_COPY_REP, HS_COPY_OTHER };
         Color cC[] = { { 200, 200, 210, 255 } }, cP[] = { { 255, 90, 90, 255 }, { 170, 170, 170, 255 } };
         Chart(L, h, sC, cC, 1, "Chains");
         Chart(L, h, sLen, cC, 1, "Average length");
-        Chart(L, h, sA, kAbilCol, 3, "With motif: replicase / synthase / stabilizer");
+        Chart(L, h, sA, kAbilCol, 4, "With motif: replicase / synthase / stabilizer / ligase");
         Chart(L, h, sRx, kAbilCol, 1, "Exact replicases");
         Chart(L, h, sP, cP, 2, "Copies/s: replicases (red) / others (grey)");
     }
@@ -324,7 +325,8 @@ static void ToolsTab(Lay *L, Simulation *s, UiState *ui) {
         Text(L, TextFormat("Membranes appear at zoom >= %.1fx.", VES_MIN_ZOOM), 10, dim, 13);
         Text(L, TextFormat("Glyphs appear at zoom >= %.0fx (wheel).", GLYPH_MIN_ZOOM), 10, dim, 13);
         Text(L, "Size = length; red replicase, yellow synthase,", 10, dim, 13);
-        Text(L, "blue stabilizer, grey none; ring = exact motif.", 10, dim, 13);
+        Text(L, "blue stabilizer, green ligase, grey none;", 10, dim, 13);
+        Text(L, "ring = exact motif.", 10, dim, 13);
     }
 }
 

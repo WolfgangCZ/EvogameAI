@@ -21,6 +21,7 @@ static const Motif s_motifs[] = {
     { "Replicase",  "ACDBBAC", ABIL_REPLICASE  },   /* 7 letters */
     { "Synthase",   "DCCABD",  ABIL_SYNTHASE   },   /* 6 letters */
     { "Stabilizer", "BDADB",   ABIL_STABILIZER },   /* 5 letters */
+    { "Ligase",     "CBADAC",  ABIL_LIGASE     },   /* 6 letters */
 };
 #define MOTIF_COUNT ((int)(sizeof(s_motifs) / sizeof(s_motifs[0])))
 
@@ -31,7 +32,7 @@ static int      s_motifLen[MOTIF_COUNT];
 enum {
     RS_DIMERS = 0, RS_ELONG, RS_BREAKS, RS_COPY_REP, RS_COPY_OTHER, RS_MUTANTS,
     RS_SYNTH, RS_DROPPED, RS_FRAY, RS_DN, RS_DM, RS_DL, RS_OUT, RS_LETTERS,
-    RS_VFORM, RS_VDIV, RS_VBURST, RS_VDROP, RS_ENCLOSED,
+    RS_REPAIR, RS_VFORM, RS_VDIV, RS_VBURST, RS_VDROP, RS_ENCLOSED,
     RS_ABIL,                                  /* ABIL_COUNT * 2 entries follow */
     RS_COUNT = RS_ABIL + ABIL_COUNT * 2
 };
@@ -116,7 +117,7 @@ int MotifCount(void) { return MOTIF_COUNT; }
 const Motif *MotifGet(int i) { return (i >= 0 && i < MOTIF_COUNT) ? &s_motifs[i] : NULL; }
 
 const char *AbilityName(AbilityId a) {
-    static const char *n[ABIL_COUNT] = { "Replicase", "Synthase", "Stabilizer" };
+    static const char *n[ABIL_COUNT] = { "Replicase", "Synthase", "Stabilizer", "Ligase" };
     return (a >= 0 && a < ABIL_COUNT) ? n[a] : "?";
 }
 
@@ -138,6 +139,7 @@ void ChainParamsDefault(ChainParams *p) {
     p->mutation   = 0.01f;
     p->synthRate  = 1.0f;
     p->stabilizer = 0.5f;
+    p->ligase     = 1.0f;
     p->tagLen     = 3.0f;
     p->tagMiss    = 0.05f;
     p->jiggle     = 0.5f;
@@ -445,12 +447,21 @@ typedef struct {
     int      rowBudget;
 } ChemCtx;
 
+/* Ligase strength of a group: exact motif 1, one mismatch 0.5 */
+static float GroupLigase(const ChainArrays *b, int gs, int ge) {
+    int q = 0;
+    for (int i = gs; i < ge; i++) q += (int)ABIL_Q(b->abil[i], ABIL_LIGASE);
+    return 0.5f * (float)q;
+}
+
 /* Chemistry of chain k whose partners are b[gs..ge) (its tile's free chains or
    its vesicle's chains). Monomer comes from *pm, breakdown goes to *pn,
-   synthase output to *psyn (tile L when free, vesicle membrane when enclosed). */
+   synthase output to *psyn (tile L when free, vesicle membrane when enclosed).
+   *lig caches the group's ligase strength (< 0 = not computed yet: counted
+   lazily at the group's first break, so groups without breaks pay nothing). */
 static inline void ChainChem(ChainSys *cs, const ChemCtx *cx, uint32_t tick, int k, int gs, int ge,
                              int32_t *pm, int32_t *pn, int32_t *psyn, float light, float breakMul,
-                             int *births, int *out, int64_t *rs) {
+                             float *lig, int *births, int *out, int64_t *rs) {
     const ChainParams *p = cx->p;
     const float dt = cx->dt;
     ChainArrays *b = &cs->b;
@@ -469,6 +480,16 @@ static inline void ChainChem(ChainSys *cs, const ChemCtx *cx, uint32_t tick, int
     uint32_t qs = ABIL_Q(abil, ABIL_STABILIZER);
     if (qs) pb *= qs == 2 ? p->stabilizer : 0.5f * (1.0f + p->stabilizer);
     if (RngFloat(&r) < pb) {
+        /* Ligase repair: the nick is sealed before the pieces drift apart */
+        if (p->ligase > 0.0f) {
+            if (*lig < 0.0f) *lig = GroupLigase(b, gs, ge);
+            float a = p->ligase * *lig;
+            if (a > 0.0f && RngFloat(&r) * (a + 1.0f) < a) {
+                rs[RS_REPAIR]++;
+                (*out)++;
+                return;   /* one event per chain per tick */
+            }
+        }
         int cut = RngInt(&r, 1, len - 1);
         int rl  = len - cut;
         rs[RS_BREAKS]++;
@@ -602,6 +623,7 @@ void ChainReact(ChainSys *cs, VesSys *vs, Env *e, uint32_t tick) {
             int s = cs->sortStart[c], end = cs->sortStart[c + 1];
             int32_t n = N[c], m = M[c], l = L[c];
             float light = e->light[c];
+            float ligF = -1.0f;   /* free group's ligase strength, lazy */
 
             /* Vesicle formation: lipid self-assembles into a bubble where L is high */
             vs->formed[c] = 0;
@@ -649,7 +671,7 @@ void ChainReact(ChainSys *cs, VesSys *vs, Env *e, uint32_t tick) {
                     out++;
                     continue;
                 }
-                ChainChem(cs, &cx, tick, k, s, end, &m, &n, &l, light, 1.0f, &births, &out, rs);
+                ChainChem(cs, &cx, tick, k, s, end, &m, &n, &l, light, 1.0f, &ligF, &births, &out, rs);
             }
 
             /* Vesicles centred in this tile, and their chains */
@@ -690,6 +712,7 @@ void ChainReact(ChainSys *cs, VesSys *vs, Env *e, uint32_t tick) {
                 const uint32_t leakThresh = (uint32_t)(leakP * 16777215.0f);
 
                 int gs = cs->sortStart[FIELD_TILES + sv], ge = cs->sortStart[FIELD_TILES + sv + 1];
+                float ligV = -1.0f;
                 vs->divides[sv] = 0;
                 if (lip < burstLipid) {
                     /* Burst: membrane back to free lipid, contents released */
@@ -715,7 +738,7 @@ void ChainReact(ChainSys *cs, VesSys *vs, Env *e, uint32_t tick) {
                     }
                 }
                 for (int k = gs; k < ge; k++) {
-                    ChainChem(cs, &cx, tick, k, gs, ge, &vm, &vn, &lip, light, vp->shield, &births, &out, rs);
+                    ChainChem(cs, &cx, tick, k, gs, ge, &vm, &vn, &lip, light, vp->shield, &ligV, &births, &out, rs);
                     uint32_t h = Hash32((uint32_t)k, tick, 53u);
                     bool div = vs->divides[sv] != 0;
                     bool lk = (h >> 8) < leakThresh;
@@ -849,6 +872,7 @@ void ChainCommit(ChainSys *cs, VesSys *vs, uint32_t tick) {
     cs->ev.synth           = sum[RS_SYNTH];
     cs->ev.dropped         = sum[RS_DROPPED];
     cs->ev.frays           = sum[RS_FRAY];
+    cs->ev.repairs         = sum[RS_REPAIR];
     cs->ev.vesFormed       = sum[RS_VFORM];
     cs->ev.vesDivided      = sum[RS_VDIV];
     cs->ev.vesBurst        = sum[RS_VBURST];

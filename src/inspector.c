@@ -14,7 +14,7 @@
 #define MAX_ROWS      4096   /* list entries built per frame */
 
 static const Color kAbilCol[ABIL_COUNT] = {
-    { 255, 80, 80, 255 }, { 245, 215, 60, 255 }, { 110, 150, 255, 255 }
+    { 255, 80, 80, 255 }, { 245, 215, 60, 255 }, { 110, 150, 255, 255 }, { 80, 220, 140, 255 }
 };
 static const Color kMembrane = { 240, 210, 110, 255 };
 

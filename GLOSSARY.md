@@ -32,6 +32,9 @@ A CPU cache is split into "sets", and a memory address can only live in the one 
 ### Cache line
 The unit in which the CPU moves data between RAM and its caches: 64 bytes on x86. Reading one byte loads the whole line. Reading RAM costs ~100 ns, while an L1 cache hit costs ~1 ns, so code that uses every byte of each loaded line (see SoA) runs much faster.
 
+### Chemiosmosis
+Making energy from a difference in proton (H⁺) concentration across a membrane: protons flow back through a turbine-like enzyme (ATP synthase) that makes ATP. All life uses it; it may have started at alkaline hydrothermal vents, where a natural proton gradient exists between vent fluid and seawater. Relevant for step 4 (energy capture).
+
 ### Compartment / protocell
 A membrane bubble (vesicle) that holds molecules inside. A protocell is a vesicle containing replicating molecules: a candidate step between chemistry and life. Compartments keep a molecule's "helpers" and products close together, so a helpful molecule benefits its own copies and not strangers (see Parasite).
 
@@ -53,6 +56,9 @@ An ordered pattern that exists only because energy keeps flowing through it and 
 ### Divergence-free flow / stream function
 A flow is divergence-free when water never piles up or empties anywhere: what flows into a tile flows out. We guarantee it by building the currents from a **stream function** ψ (a height map): the flow runs along its contour lines, and the flow through each tile face is the difference of ψ at the face's two corners. Those differences cancel exactly around every tile, so the flow is divergence-free by construction. Setting ψ = 0 on the surface and floor means no water crosses the walls.
 
+### Endosymbiosis
+One cell living permanently inside another, both benefiting. Mitochondria (from an oxygen-using bacterium inside an archaeal host, ~2 billion years ago) and chloroplasts (from a cyanobacterium, ~1.5 billion years ago) arose this way; it created eukaryotes. A possible late step here: a vesicle inside a vesicle.
+
 ### Error threshold (Eigen)
 A replicator copying with per-letter error rate *p* can't reliably keep information longer than about *1/p* letters: longer sequences accumulate errors faster than selection removes them, and the information melts away. Early life therefore needed short sequences or accurate copying, and more accurate copying needs longer, more complex replicases. This chicken-and-egg problem is known as "Eigen's paradox".
 
@@ -71,6 +77,9 @@ Water breaking a chemical bond. RNA chains in water slowly fall apart this way: 
 ### Hydrothermal vent
 A crack in the sea floor releasing hot, mineral-rich water. Alkaline vents are a leading candidate for the origin of life: they supply continuous chemical energy, produce simple organic molecules (including fatty acids, which can form membranes), and have tiny mineral pores that act as natural compartments.
 
+### Ligase (ribozyme)
+An RNA (or protein) that joins two RNA pieces end to end. Ligase ribozymes were among the first evolved in the lab (Bartel & Szostak, 1993). In this sim a chain with the `CBADAC` motif seals breaks of chains in its tile or vesicle: the genome is repaired instead of falling apart.
+
 ### LOD — Level of Detail
 Draw cheaper versions of objects when they're small on screen. Zoomed out, a creature is a 2-pixel square (one quad); zoomed in, it's a full circle with an outline and heading line, and the vision cone appears only when zoomed in further.
 
@@ -78,6 +87,9 @@ Draw cheaper versions of objects when they're small on screen. Zoomed out, a cre
 Normally each `.c` file is compiled and optimized **separately**. The compiler optimizing `simulation.c` can't see inside `grid.c`, so it can't, for example, **inline** `GridNearestInCone` (paste its body at the call site to avoid call overhead and enable further optimizations).
 
 With LTO, the compiler stores an intermediate representation in the object files, and the **linker** runs a final optimization pass over the whole program at once. That allows cross-file inlining, removal of unused code, and better register use. In CMake it's enabled by `CMAKE_INTERPROCEDURAL_OPTIMIZATION` (MSVC calls it `/GL` + `/LTCG`; GCC/Clang call it `-flto`). Cost: slower Release builds.
+
+### LUCA — Last Universal Common Ancestor
+The last population from which all living things descend (bacteria, archaea, eukaryotes), ~4 billion years ago. Already had DNA, proteins, ribosomes and chemiosmosis, but possibly not a finished membrane. Our protocells are its distant predecessors.
 
 ### OpenMP
 A compiler extension for easy multithreading. `#pragma omp parallel for` above a loop splits its iterations across CPU cores. It's safe here because during sensing each creature only *reads* shared data and *writes* its own output slot. `schedule(dynamic, 128)` hands out work in chunks of 128 creatures, so fast threads take more chunks. Enabled with `/openmp` (MSVC) or `-fopenmp` (GCC); CMake handles this via `find_package(OpenMP)`.
@@ -90,6 +102,9 @@ Turning counts into running totals: counts `[3,0,2,5]` become starts `[0,3,3,5]`
 
 ### Promoter / template recognition
 Real polymerases don't copy just any strand: they bind to a specific start sequence (a promoter). In our model, a replicase copies a template at full rate only if the template's first `tagLen` letters equal its own first letters; other templates copy at `tagMiss`× the rate. Random junk rarely matches (1 in 64 for 3 letters), so replicases mostly copy their own kind. Parasites can still evolve: a mutant that keeps the tag but loses the motif gets copied without copying anything itself.
+
+### Prokaryote / eukaryote
+Prokaryotes (bacteria, archaea): small cells without a nucleus, one circular chromosome. Eukaryotes (animals, plants, fungi, protists): large cells with a nucleus, internal membranes and mitochondria; they arose ~2 billion years ago by endosymbiosis.
 
 ### RNA world
 The hypothesis that early life used RNA both as information (like DNA) and as machinery (like proteins), because some RNA molecules can catalyze reactions, including copying other RNA. Genotype and phenotype are the same molecule.

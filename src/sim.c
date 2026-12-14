@@ -77,6 +77,7 @@ void SimStep(Simulation *s) {
         v[HS_COPY_OTHER] = (float)cs->ev.copiesOther / FIXED_DT;
         v[HS_SYNTHASES]  = (float)(cs->withAbility[ABIL_SYNTHASE][0] + cs->withAbility[ABIL_SYNTHASE][1]);
         v[HS_STABILIZERS]= (float)(cs->withAbility[ABIL_STABILIZER][0] + cs->withAbility[ABIL_STABILIZER][1]);
+        v[HS_LIGASES]    = (float)(cs->withAbility[ABIL_LIGASE][0] + cs->withAbility[ABIL_LIGASE][1]);
         v[HS_REP_EXACT]  = (float)cs->withAbility[ABIL_REPLICASE][1];
         v[HS_AVG_LEN]    = cs->count ? (float)cs->letters / (float)cs->count : 0.0f;
         v[HS_VESICLES]   = (float)vs->count;
