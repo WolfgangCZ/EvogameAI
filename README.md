@@ -6,15 +6,33 @@ Throughput (how much we can simulate) is the top design priority. See [CLAUDE.md
 
 ## Prerequisites
 - CMake 3.20+
-- A C11 compiler (MSVC 2022, GCC/MinGW, or Clang)
+- A C11 compiler: GCC (MinGW-w64), MSVC, or Clang
 - Git (CMake fetches Raylib 5.5 and raygui 4.0 automatically)
 
-## Build
-```sh
-cmake -B build
-cmake --build build --config Release
+No Visual Studio? Install GCC once, then open a **new** terminal so PATH updates:
+```powershell
+winget install BrechtSanders.WinLibs.POSIX.UCRT   # gcc + mingw32-make (MinGW-w64)
 ```
-Options: `-DEVO_OPENMP=OFF` (single-threaded), `-DEVO_NATIVE=ON` (`-march=native` on GCC/Clang).
+
+## Build
+**Windows + GCC (recommended):**
+```powershell
+.\build.ps1            # Release -> build\Release\evo_sim.exe
+.\build.ps1 -Debug     # Debug   -> build-debug\Debug\evo_sim.exe
+.\build.ps1 -Clean     # wipe build folder, rebuild from scratch
+.\build.ps1 -Run       # build + start;  -Bench: build + headless benchmark
+```
+If PowerShell refuses to run scripts: `powershell -ExecutionPolicy Bypass -File build.ps1`.
+
+**Manual / other platforms:**
+```sh
+cmake -B build -G "MinGW Makefiles" -DCMAKE_BUILD_TYPE=Release   # Windows+GCC; on Linux/macOS omit -G
+cmake --build build --parallel
+```
+With Visual Studio installed instead: `cmake -B build` then `cmake --build build --config Release`.
+The exe always lands in `build/<Config>/`. `mingw32-make` / `make` (`run`, `bench`, `DEBUG=1`) wraps the same steps.
+
+Options (first configure only; use `-Clean` to change): `-DEVO_OPENMP=OFF` (single-threaded), `-DEVO_NATIVE=ON` (`-march=native` on GCC/Clang). With the script: `.\build.ps1 -Clean -CMakeArgs '-DEVO_NATIVE=ON'`.
 
 ## Run
 ```sh

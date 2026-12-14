@@ -35,6 +35,9 @@ The unit in which the CPU moves data between RAM and its caches: 64 bytes on x86
 ### Chemiosmosis
 Making energy from a difference in proton (H⁺) concentration across a membrane: protons flow back through a turbine-like enzyme (ATP synthase) that makes ATP. All life uses it; it may have started at alkaline hydrothermal vents, where a natural proton gradient exists between vent fluid and seawater. Relevant for step 4 (energy capture).
 
+### CMake generator
+CMake doesn't compile anything itself; it writes build files for another tool, the *generator*. Examples: "Visual Studio 18 2026" (a .sln, multi-config: pick Debug/Release at build time with `--config`), "Ninja" and "MinGW Makefiles" (single-config: the build type is fixed at configure time with `-DCMAKE_BUILD_TYPE`). A build folder is tied to the generator that first configured it, so switching generators means deleting the folder. `build.ps1` does that automatically.
+
 ### Compartment / protocell
 A membrane bubble (vesicle) that holds molecules inside. A protocell is a vesicle containing replicating molecules: a candidate step between chemistry and life. Compartments keep a molecule's "helpers" and products close together, so a helpful molecule benefits its own copies and not strangers (see Parasite).
 
@@ -91,6 +94,9 @@ With LTO, the compiler stores an intermediate representation in the object files
 ### LUCA — Last Universal Common Ancestor
 The last population from which all living things descend (bacteria, archaea, eukaryotes), ~4 billion years ago. Already had DNA, proteins, ribosomes and chemiosmosis, but possibly not a finished membrane. Our protocells are its distant predecessors.
 
+### MinGW-w64 (GCC on Windows)
+A Windows port of the GNU toolchain: the `gcc` compiler, `ld` linker and Windows headers/libraries, producing normal native .exe files with no Visual Studio needed. We use the WinLibs build (installed with `winget install BrechtSanders.WinLibs.POSIX.UCRT`), which also ships `ninja` and `mingw32-make`. "UCRT" means it uses Windows' built-in C runtime.
+
 ### OpenMP
 A compiler extension for easy multithreading. `#pragma omp parallel for` above a loop splits its iterations across CPU cores. It's safe here because during sensing each creature only *reads* shared data and *writes* its own output slot. `schedule(dynamic, 128)` hands out work in chunks of 128 creatures, so fast threads take more chunks. Enabled with `/openmp` (MSVC) or `-fopenmp` (GCC); CMake handles this via `find_package(OpenMP)`.
 
@@ -126,6 +132,9 @@ In a 1960s experiment, Sol Spiegelman gave an RNA-copying enzyme a viral RNA and
 
 ### Stable sort
 A sort that keeps items with equal keys in their original order. Our chain sort is stable, so the output is the same no matter how many threads split the work. That keeps the whole simulation bit-for-bit deterministic: 1 thread and 20 threads give identical results.
+
+### Static linking
+Copying a library's code into the exe at link time, instead of loading a separate .dll at startup (dynamic linking). We link MinGW builds with `-static`, so `evo_sim.exe` doesn't need `libgomp-1.dll` (the OpenMP runtime) and still starts outside a terminal where that DLL isn't on PATH. Check with `objdump -p evo_sim.exe | findstr "DLL Name"`: only Windows system DLLs should be listed.
 
 ### Stochastic corrector model
 Origin-of-life theory (Szathmáry & Demeter, 1987): genes live in many small compartments that divide with a random split of contents. Chance makes some compartments better (fewer parasites, all needed genes) and some worse; the good ones grow and divide faster, the bad ones die. Selection between compartments thus "corrects" the decay inside each one. It only works if a compartment's growth depends on its contents; in this sim that means vesicle division must depend on the synthase inside.

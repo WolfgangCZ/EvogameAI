@@ -1,23 +1,31 @@
-# Thin wrapper around CMake.
-BUILD_DIR = build
+# Thin wrapper around CMake (GNU make; on Windows/MinGW run `mingw32-make`).
+# Single-config generators: Release in build/, Debug in build-debug/.
 CONFIG    = Release
+BUILD_DIR = build
 ARGS     ?=
 
 ifdef DEBUG
-  CONFIG = Debug
+  CONFIG    = Debug
+  BUILD_DIR = build-debug
 endif
 
-TARGET = $(BUILD_DIR)/$(CONFIG)/evo_sim.exe
+ifeq ($(OS),Windows_NT)
+  GENERATOR = -G "MinGW Makefiles" -DCMAKE_C_COMPILER=gcc
+  EXE       = .exe
+endif
+
+TARGET    = $(BUILD_DIR)/$(CONFIG)/evo_sim$(EXE)
+CONFIGURE = cmake -B $(BUILD_DIR) $(GENERATOR) -DCMAKE_BUILD_TYPE=$(CONFIG)
 
 .PHONY: all run bench clean reconfigure
 
 all: $(TARGET)
 
 $(BUILD_DIR)/CMakeCache.txt:
-	cmake -B $(BUILD_DIR)
+	$(CONFIGURE)
 
 $(TARGET): $(BUILD_DIR)/CMakeCache.txt $(wildcard src/*.c include/*.h) CMakeLists.txt
-	cmake --build $(BUILD_DIR) --config $(CONFIG)
+	cmake --build $(BUILD_DIR) --parallel
 
 run: all
 	./$(TARGET)
@@ -27,8 +35,8 @@ bench: all
 	./$(TARGET) --bench $(ARGS)
 
 reconfigure:
-	rm -rf $(BUILD_DIR)
-	cmake -B $(BUILD_DIR)
+	cmake -E rm -rf $(BUILD_DIR)
+	$(CONFIGURE)
 
 clean:
-	cmake --build $(BUILD_DIR) --target clean 2>/dev/null || rm -rf $(BUILD_DIR)
+	cmake -E rm -rf $(BUILD_DIR)
