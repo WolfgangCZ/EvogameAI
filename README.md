@@ -20,6 +20,8 @@ Options: `-DEVO_OPENMP=OFF` (single-threaded), `-DEVO_NATIVE=ON` (`-march=native
 ```sh
 ./build/Release/evo_sim.exe              # window
 ./build/Release/evo_sim.exe --seed 7     # different vent/light layout
+./build/Release/evo_sim.exe --chains 4000000          # chain capacity (default 2M)
+./build/Release/evo_sim.exe --set copy=8 --set tagLen=0   # override parameters
 ./build/Release/evo_sim.exe --help
 ```
 
@@ -28,26 +30,30 @@ Options: `-DEVO_OPENMP=OFF` (single-threaded), `-DEVO_NATIVE=ON` (`-march=native
 ./build/Release/evo_sim.exe --bench                       # 600 warmup + 1000 measured ticks
 ./build/Release/evo_sim.exe --bench --threads 1
 ./build/Release/evo_sim.exe --bench --warmup 30000        # measure at equilibrium
+./build/Release/evo_sim.exe --bench --warmup 72000 --report 6000 --set copy=8   # experiment
 ```
-Prints ms/tick per phase, the matter totals, the energy flow, and the matter-conservation check (exit code 3 if violated).
+Prints the parameters, ms/tick per phase, the matter totals, chain statistics, the energy flow, and the matter-conservation check (exit code 3 if violated). `--report N` prints a progress line every N ticks (sim time, chains, avg length, exact/partial counts per ability, copies/s of replicases vs others), which is how tuning experiments are read.
+
+`--set name=value` works in both modes. Names: `light vents current diffN diffM diffL` (environment) and `form grow break uvBreak copy selfCopy mutation synth stabilizer tagLen tagMiss jiggle sink` (chains). The table is in `src/sim.c`.
 
 ## Controls
 | Input | Action |
 |---|---|
 | SPACE | Pause / resume |
-| 1–5 | View: mix, nutrient, monomer, lipid, environment (light / vents / current speed) |
+| 1–6 | View: mix, nutrient, monomer, lipid, environment (light / vents / current speed), chains (white = plain, red = replicase, yellow = synthase, blue = stabilizer) |
 | C | Current arrows |
 | T | Turbo (as many ticks as fit in a frame) |
 | R | Toggle world rendering |
 | Mouse wheel / right-drag | Zoom / pan |
 
-The panel shows field totals, matter-conservation status, energy in/out, perf, and live sliders for all environment parameters.
+The panel shows field totals, matter-conservation status, energy in/out and perf. Tab **WORLD** has environment sliders and charts; tab **CHAINS** has chain stats per ability, event rates, chain sliders and charts (chains, replicases, copies of replicases vs others).
 
 ## Architecture
 | Module | Responsibility |
 |---|---|
 | `env.c` | Fields (N, M, L), light/vent/current maps, transport (diffusion + currents), reactions, stats |
-| `sim.c` | Tick pipeline, per-phase profiling, history |
+| `chain.c` | Chains: motif registry, movement, parallel counting sort by cell, chemistry (formation, growth, breakage, copying, synthesis), commit |
+| `sim.c` | Tick pipeline, per-phase profiling, history, named parameters (`--set`) |
 | `render.c` | Field view as a texture (one pixel per cell), current arrows |
 | `ui.c` | Panel: stats, sliders, charts |
 | `bench.c` | Headless benchmark |

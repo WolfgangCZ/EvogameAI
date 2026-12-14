@@ -57,6 +57,8 @@ A debug invariant checks every tick that `ΣN + ΣM + ΣL + Σ(chain letters) + 
   - more later (light harvesting, adhesion, ...)
 - Motif length sets how rare each ability is by chance (a k-letter motif ≈ 4⁻ᵏ per position). This is the main knob for how "lucky" the soup has to be.
 - Expected dynamics: replicators appear, then **parasites** (short chains copied but useless) flood the open soup and crash it.
+- **Template recognition (tag):** a replicase copies at full rate only templates whose first `tagLen` letters equal its own (like a polymerase binding a promoter); others at `tagMiss`×. Without it, a replicase spends almost all its copying on the 2–3-letter junk around it (short templates copy fastest) and never copies its own kind. Parasites remain possible: tag kept, motif lost.
+- **Size-dependent movement:** Brownian step ∝ √(2/len), so long chains stay near their copies long enough to copy each other. Diffusion does slow with molecule size; the strength is exaggerated.
 
 ## Vesicles (step 3)
 - Form spontaneously where L exceeds a threshold (like fatty acids self-assembling into bubbles), trapping chains present at that spot.

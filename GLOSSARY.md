@@ -20,41 +20,14 @@ Creature creatures[3000];     // AoS
 
 Easy to read and write. The downside: when a loop needs only one or two fields (say `x` and `y`), the CPU still pulls the whole struct into cache. The CPU loads memory in 64-byte **cache lines**. With a 900-byte creature, reading `x` wastes nearly the whole line, and memory bandwidth (not computation) becomes the bottleneck. The old version of this project used AoS.
 
-### OpenMP
-A compiler extension for easy multithreading. `#pragma omp parallel for` above a loop splits its iterations across CPU cores. It's safe here because during sensing each creature only *reads* shared data and *writes* its own output slot. `schedule(dynamic, 128)` hands out work in chunks of 128 creatures, so fast threads take more chunks. Enabled with `/openmp` (MSVC) or `-fopenmp` (GCC); CMake handles this via `find_package(OpenMP)`.
-
-### Parasite (molecular)
-A molecule that gets copied by others' replication machinery but contributes nothing itself. Short parasites copy fastest, so in an open soup they out-compete the useful replicators and the system collapses. Compartments are the classic solution: a vesicle overrun by parasites stops growing, while vesicles with working replicators divide.
-
-### RNA world
-The hypothesis that early life used RNA both as information (like DNA) and as machinery (like proteins), because some RNA molecules can catalyze reactions, including copying other RNA. Genotype and phenotype are the same molecule.
-
-### SIMD
-"Single Instruction, Multiple Data": CPU instructions (SSE/AVX) that process 4–8 floats at once. Compilers can auto-vectorize simple loops over contiguous arrays, which is another reason to prefer SoA.
-
-### Stochastic rounding
-Rounding a fractional amount up or down at random, with the probability of rounding up equal to the fraction (2.3 → 3 with 30% chance, else 2). On average it's exact, and it keeps tiny rates from being rounded to 0 forever, which matters when amounts are integers.
-
-### Upwind scheme
-A way to move a substance with a current on a grid: what crosses a cell face is taken from the cell the flow comes **from** (upstream). It's simple, stable, and never produces negative amounts. The downside is some extra artificial smearing (numerical diffusion), which is harmless in a soup that diffuses anyway.
-
-### Template replication
-Copying a chain by pairing complementary units onto it, one by one (A↔U, G↔C in RNA). Copy errors are mutations. In real chemistry this needs a catalyst; in our model, a "replicase" chain.
-
-### SoA — Structure of Arrays
-The opposite layout: one array per field, all indexed by the same creature index `i`:
-
-```c
-float *px, *py, *energy;  // px[i], py[i], energy[i] belong to creature i
-```
-
-A loop that touches only positions reads `px`/`py` back-to-back with no wasted bytes. One 64-byte cache line holds 16 floats, so that's 16 creatures' `x` in one memory load. It also lets the compiler use **SIMD** (one instruction processing 4–8 floats at once). The new `Simulation` struct uses SoA for "hot" per-tick data. "Cold" data such as the genome, used only at birth or in the inspector, sits in a separate pool so it doesn't pollute the cache.
-
 ### Autotroph
 An organism that makes its own energy-rich building blocks from an external energy source (light, chemical energy), e.g. plants and cyanobacteria. The opposite is a heterotroph, which has to eat what others made.
 
 ### Brownian motion
 The random jiggling of small particles in water, caused by collisions with water molecules. In the sim it's a small random displacement per tick, which makes particles spread out like diffusion.
+
+### Cache associativity conflict
+A CPU cache is split into "sets", and a memory address can only live in the one set picked by some of its address bits; each set holds only 8–12 lines. Addresses that are an exact power-of-two distance apart map to the same set. Our parallel sort first read `hist[thread][cell]` for 20 threads per cell: 20 histograms exactly 512 KB apart, so all 20 reads fought over one set and kept evicting each other. Reordering the loop to stream one histogram at a time cut that step from 2.9 ms to 0.26 ms, with the same amount of work.
 
 ### Cache line
 The unit in which the CPU moves data between RAM and its caches: 64 bytes on x86. Reading one byte loads the whole line. Reading RAM costs ~100 ns, while an L1 cache hit costs ~1 ns, so code that uses every byte of each loaded line (see SoA) runs much faster.
@@ -83,17 +56,17 @@ A replicator copying with per-letter error rate *p* can't reliably keep informat
 ### Fast-math (`/fp:fast`, `-ffast-math`)
 Lets the compiler treat float math as ordinary algebra: reorder `(a+b)+c` as `a+(b+c)`, use faster approximate instructions, and assume no NaN/Inf. Results can differ in the last bits, but the code gets faster and easier to vectorize. That's fine for a simulation that doesn't depend on exact IEEE rounding.
 
-### Fixed-point numbers
-Storing fractional amounts as integers of a small unit (e.g. 1 unit = 1/1024 of a monomer). Integer adds and subtracts are exact, so the total matter in the world can be conserved to the last unit, whereas float rounding slowly creates or destroys matter over millions of ticks.
-
 ### Fixed timestep
 Every simulation tick advances time by the same `FIXED_DT` (1/60 s), whatever the frame rate. That makes results reproducible and keeps physics stable. Fast-forward means running more ticks per frame, not bigger ones.
 
-### Hydrothermal vent
-A crack in the sea floor releasing hot, mineral-rich water. Alkaline vents are a leading candidate for the origin of life: they supply continuous chemical energy, produce simple organic molecules (including fatty acids, which can form membranes), and have tiny mineral pores that act as natural compartments.
+### Fixed-point numbers
+Storing fractional amounts as integers of a small unit (e.g. 1 unit = 1/1024 of a monomer). Integer adds and subtracts are exact, so the total matter in the world can be conserved to the last unit, whereas float rounding slowly creates or destroys matter over millions of ticks.
 
 ### Hydrolysis
 Water breaking a chemical bond. RNA chains in water slowly fall apart this way: each bond has a small chance per second to break, so long chains break sooner. In the sim this is the chain "Break" rate, plus extra breakage from UV light near the surface.
+
+### Hydrothermal vent
+A crack in the sea floor releasing hot, mineral-rich water. Alkaline vents are a leading candidate for the origin of life: they supply continuous chemical energy, produce simple organic molecules (including fatty acids, which can form membranes), and have tiny mineral pores that act as natural compartments.
 
 ### LOD — Level of Detail
 Draw cheaper versions of objects when they're small on screen. Zoomed out, a creature is a 2-pixel square (one quad); zoomed in, it's a full circle with an outline and heading line, and the vision cone appears only when zoomed in further.
@@ -102,3 +75,42 @@ Draw cheaper versions of objects when they're small on screen. Zoomed out, a cre
 Normally each `.c` file is compiled and optimized **separately**. The compiler optimizing `simulation.c` can't see inside `grid.c`, so it can't, for example, **inline** `GridNearestInCone` (paste its body at the call site to avoid call overhead and enable further optimizations).
 
 With LTO, the compiler stores an intermediate representation in the object files, and the **linker** runs a final optimization pass over the whole program at once. That allows cross-file inlining, removal of unused code, and better register use. In CMake it's enabled by `CMAKE_INTERPROCEDURAL_OPTIMIZATION` (MSVC calls it `/GL` + `/LTCG`; GCC/Clang call it `-flto`). Cost: slower Release builds.
+
+### OpenMP
+A compiler extension for easy multithreading. `#pragma omp parallel for` above a loop splits its iterations across CPU cores. It's safe here because during sensing each creature only *reads* shared data and *writes* its own output slot. `schedule(dynamic, 128)` hands out work in chunks of 128 creatures, so fast threads take more chunks. Enabled with `/openmp` (MSVC) or `-fopenmp` (GCC); CMake handles this via `find_package(OpenMP)`.
+
+### Parasite (molecular)
+A molecule that gets copied by others' replication machinery but contributes nothing itself. Short parasites copy fastest, so in an open soup they out-compete the useful replicators and the system collapses. Compartments are the classic solution: a vesicle overrun by parasites stops growing, while vesicles with working replicators divide.
+
+### Prefix sum (scan)
+Turning counts into running totals: counts `[3,0,2,5]` become starts `[0,3,3,5]`. In a counting sort it tells each bucket (field cell) where its items begin in the output array. Running it in parallel means each thread sums its own block, a short serial pass adds up the block totals, and then each thread finishes its block.
+
+### Promoter / template recognition
+Real polymerases don't copy just any strand: they bind to a specific start sequence (a promoter). In our model, a replicase copies a template at full rate only if the template's first `tagLen` letters equal its own first letters; other templates copy at `tagMiss`× the rate. Random junk rarely matches (1 in 64 for 3 letters), so replicases mostly copy their own kind. Parasites can still evolve: a mutant that keeps the tag but loses the motif gets copied without copying anything itself.
+
+### RNA world
+The hypothesis that early life used RNA both as information (like DNA) and as machinery (like proteins), because some RNA molecules can catalyze reactions, including copying other RNA. Genotype and phenotype are the same molecule.
+
+### SIMD
+"Single Instruction, Multiple Data": CPU instructions (SSE/AVX) that process 4–8 floats at once. Compilers can auto-vectorize simple loops over contiguous arrays, which is another reason to prefer SoA.
+
+### SoA — Structure of Arrays
+The opposite layout: one array per field, all indexed by the same creature index `i`:
+
+```c
+float *px, *py, *energy;  // px[i], py[i], energy[i] belong to creature i
+```
+
+A loop that touches only positions reads `px`/`py` back-to-back with no wasted bytes. One 64-byte cache line holds 16 floats, so that's 16 creatures' `x` in one memory load. It also lets the compiler use **SIMD** (one instruction processing 4–8 floats at once). The new `Simulation` struct uses SoA for "hot" per-tick data. "Cold" data such as the genome, used only at birth or in the inspector, sits in a separate pool so it doesn't pollute the cache.
+
+### Stable sort
+A sort that keeps items with equal keys in their original order. Our chain sort is stable, so the output is the same no matter how many threads split the work. That keeps the whole simulation bit-for-bit deterministic: 1 thread and 20 threads give identical results.
+
+### Stochastic rounding
+Rounding a fractional amount up or down at random, with the probability of rounding up equal to the fraction (2.3 → 3 with 30% chance, else 2). On average it's exact, and it keeps tiny rates from being rounded to 0 forever, which matters when amounts are integers.
+
+### Template replication
+Copying a chain by pairing complementary units onto it, one by one (A↔U, G↔C in RNA). Copy errors are mutations. In real chemistry this needs a catalyst; in our model, a "replicase" chain.
+
+### Upwind scheme
+A way to move a substance with a current on a grid: what crosses a cell face is taken from the cell the flow comes **from** (upstream). It's simple, stable, and never produces negative amounts. The downside is some extra artificial smearing (numerical diffusion), which is harmless in a soup that diffuses anyway.

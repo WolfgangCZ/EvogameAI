@@ -177,7 +177,30 @@ Matter conservation OK in all runs (worst error 0).
 - With the first rates, replicases break about as fast as they copy, so no takeoff. The new defaults (slower breakage, faster copying) let replicase chains grow 1 → 18 exact / 402 partial, but no explosive replicator lineage within 30 min yet
 - **Junk accumulation:** short chains (2–4 letters) live long and pile up to the 2M cap, locking ~22% of matter. Formation vs breakdown needs tuning (lower formation rate, faster decay of short chains)
 - `ch.sort` is serial: dominant chain cost at millions of chains (~5 ms at 2M). Parallel counting sort is the next optimization
-- Bench can't set chain parameters yet (experiments need the window or a code change); CLI/preset overrides are planned for step 2b
+- ~~Bench can't set chain parameters~~ → fixed in 2a
+
+### Step 2a — tuning + perf follow-up ⏳ awaiting user test
+- **Parallel chain sort** (per-thread histograms, parallel prefix, parallel scatter; stable → bit-identical results for 1 vs 20 threads). At 934k chains, 20 threads: ch.sort **3.04 → 0.87 ms**, tick 4.56 → 2.52 ms. First version was no faster: the prefix step thrashed one cache set (histograms exactly 512 KB apart); streaming each histogram sequentially fixed it (prefix 2.9 → 0.26 ms)
+- `--set name=value` (bench and window) via a named-parameter table in `sim.c`; `--report N` prints a progress line (copies/s averaged over the interval); Makefile `bench` takes `ARGS=`
+- **Template recognition (tag)**: replicase copies at full rate only templates whose first 3 letters equal its own, others ×0.05
+- **Size-dependent jiggle**: Brownian step ∝ √(2/len)
+- `grow` default 3e-4 → 1.5e-4
+
+**Experiments (20 sim-min each, 6 threads, peak / final exact replicases)**
+| Run | Peak rep | Final rep (exact/~1) | Copies/s rep vs other at end | Chains at 20 min |
+|---|---|---|---|---|
+| A: tag on, grow 3e-4 | 619 | 100 / 1026 | — | 2M (cap at ~1100 s) |
+| B: tag off, grow 3e-4 | 30 | 22 / 386 | — | 2M |
+| C: tag on, form ¼ | 672 | 241 / 1322 | — | 2M |
+| **D: tag on, grow 1.5e-4 (new default)** | 218 | 218 / 1419 | 24 vs 457 | 1.08M |
+| E: tag on, grow 1e-4 | 11 | 9 / 719 | 9 vs 267 | 394k |
+| F: E + tagMiss 0.02 | 7 | 1 / 231 | 1 vs 92 | 374k |
+Matter conservation OK in all runs.
+
+**Findings**
+- Tag recognition is what makes replicators ignite (B vs A: ~30× more). Ignition is followed by a **parasite bust** (copies of non-replicase templates dominate 20:1), the classic open-soup result that compartments (step 3) should fix
+- D sustains 100–220 exact replicases with continuous copying instead of a boom-and-crash
+- **Open:** chain count still grows roughly linearly (no equilibrium yet): elongation pulls monomer into chains faster than fragments dissolve. Candidate fix: end fraying (letters lost from chain ends per second), so chains persist only in monomer-rich zones
 ## Step 2b — GUI (extend raygui, pure C) 🔲
 - Tabs, scrollable/collapsible parameter groups, inspector for selected chain/vesicle, ability/population charts, parameter presets (save/load), seed tool
 - Zoom-in detail: individual chain glyphs (size = length, colour = ability) drawn only for visible cells above a zoom threshold

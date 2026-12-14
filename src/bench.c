@@ -9,15 +9,26 @@
 #include <omp.h>
 #endif
 
-/* One progress line: sim time, chain population, replicase counts, copy rates. */
+/* Copies accumulated since the last report line (averaged over the interval). */
+static long long s_copyRep, s_copyOther, s_reportTicks;
+
+static void AccumulateReport(const Simulation *s) {
+    s_copyRep   += s->chains.ev.copiesReplicase;
+    s_copyOther += s->chains.ev.copiesOther;
+    s_reportTicks++;
+}
+
+/* One progress line: sim time, chain population, ability counts, copy rates. */
 static void PrintReport(const Simulation *s) {
     const ChainSys *cs = &s->chains;
+    double sec = s_reportTicks > 0 ? s_reportTicks * FIXED_DT : 1.0;
     printf("  t=%6.0fs chains %8d len %.2f | rep %5d/%6d syn %5d/%6d stab %6d/%7d | copies/s rep %5.0f other %5.0f\n",
            s->tick * FIXED_DT, cs->count, cs->count ? (double)cs->letters / cs->count : 0.0,
            cs->withAbility[ABIL_REPLICASE][1], cs->withAbility[ABIL_REPLICASE][0],
            cs->withAbility[ABIL_SYNTHASE][1], cs->withAbility[ABIL_SYNTHASE][0],
            cs->withAbility[ABIL_STABILIZER][1], cs->withAbility[ABIL_STABILIZER][0],
-           cs->ev.copiesReplicase / FIXED_DT, cs->ev.copiesOther / FIXED_DT);
+           s_copyRep / sec, s_copyOther / sec);
+    s_copyRep = s_copyOther = s_reportTicks = 0;
     fflush(stdout);
 }
 
@@ -44,6 +55,7 @@ int BenchRun(const BenchArgs *a) {
 
     for (int t = 0; t < a->warmup; t++) {
         SimStep(s);
+        AccumulateReport(s);
         if (a->report > 0 && s->tick % a->report == 0) PrintReport(s);
     }
     SimResetProfile(s);
@@ -52,6 +64,7 @@ int BenchRun(const BenchArgs *a) {
     double t0 = TimerNow();
     for (int t = 0; t < a->ticks; t++) {
         SimStep(s);
+        AccumulateReport(s);
         if (a->report > 0 && s->tick % a->report == 0) PrintReport(s);
         long long err = s->matterError < 0 ? -s->matterError : s->matterError;
         if (err > worstError) worstError = err;

@@ -1,7 +1,7 @@
 # Thin wrapper around CMake.
 BUILD_DIR = build
 CONFIG    = Release
-N        ?= 3000
+ARGS     ?=
 
 ifdef DEBUG
   CONFIG = Debug
@@ -22,9 +22,9 @@ $(TARGET): $(BUILD_DIR)/CMakeCache.txt $(wildcard src/*.c include/*.h) CMakeList
 run: all
 	./$(TARGET)
 
-# Headless benchmark, e.g. `make bench N=50000`
+# Headless benchmark, e.g. `make bench ARGS="--warmup 30000 --set copy=8"`
 bench: all
-	./$(TARGET) --bench $(N)
+	./$(TARGET) --bench $(ARGS)
 
 reconfigure:
 	rm -rf $(BUILD_DIR)

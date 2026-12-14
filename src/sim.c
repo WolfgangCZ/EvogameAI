@@ -107,6 +107,8 @@ static const ParamDef s_params[] = {
     SP("mutation",   chains.p.mutation),
     SP("synth",      chains.p.synthRate),
     SP("stabilizer", chains.p.stabilizer),
+    SP("tagLen",     chains.p.tagLen),
+    SP("tagMiss",    chains.p.tagMiss),
     SP("jiggle",     chains.p.jiggle),
     SP("sink",       chains.p.sink),
 };

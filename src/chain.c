@@ -92,7 +92,7 @@ void ChainSeqToString(uint64_t seq, int len, char *buf) {
 
 void ChainParamsDefault(ChainParams *p) {
     p->polyRate   = 4.0e-7f;
-    p->elongRate  = 3.0e-4f;
+    p->elongRate  = 1.5e-4f;
     p->breakRate  = 0.002f;
     p->lightBreak = 1.0f;
     p->copyRate   = 5.0f;
@@ -100,6 +100,8 @@ void ChainParamsDefault(ChainParams *p) {
     p->mutation   = 0.01f;
     p->synthRate  = 1.0f;
     p->stabilizer = 0.5f;
+    p->tagLen     = 3.0f;
+    p->tagMiss    = 0.05f;
     p->jiggle     = 0.5f;
     p->sink       = 0.0f;
 }
@@ -174,7 +176,10 @@ static inline int CellIndex(float x, float y) {
 
 void ChainMove(ChainSys *cs, const Env *e, uint32_t tick) {
     const float flow = e->p.currentStrength * FIXED_DT;
-    const float jig  = cs->p.jiggle * sqrtf(FIXED_DT) * 1.732f;  /* uniform with matching std */
+    /* Jiggle per length (table: no sqrt per chain). Uniform noise ×1.732 matches the std. */
+    float jigLen[CHAIN_MAX_LEN + 1];
+    for (int l = 0; l <= CHAIN_MAX_LEN; l++)
+        jigLen[l] = cs->p.jiggle * sqrtf(FIXED_DT) * 1.732f * sqrtf(2.0f / (float)(l < 2 ? 2 : l));
     const float sink = cs->p.sink * FIXED_DT;
     const float yMax = (float)FIELD_H - 0.001f;
     ChainArrays *a = &cs->a;
@@ -190,6 +195,7 @@ void ChainMove(ChainSys *cs, const Env *e, uint32_t tick) {
         float v = 0.5f * (e->faceS[c] + (cy > 0 ? e->faceS[c - FIELD_W] : 0.0f));
 
         uint32_t h = Hash32((uint32_t)i, tick, 7u);
+        float jig = jigLen[a->len[i]];
         float jx = ((float)(h & 0xFFFFu) * (1.0f / 65535.0f) - 0.5f) * 2.0f * jig;
         float jy = ((float)(h >> 16)     * (1.0f / 65535.0f) - 0.5f) * 2.0f * jig;
 
@@ -314,6 +320,8 @@ void ChainReact(ChainSys *cs, Env *e, uint32_t tick) {
     const ChainParams *p = &cs->p;
     const float dt = FIXED_DT;
     const int rowBudget = (cs->capacity - cs->count) / FIELD_H;
+    const int tagLen = (int)p->tagLen;
+    const uint64_t tagMask = LenMask(tagLen < 0 ? 0 : tagLen);
     ChainArrays *b = &cs->b;
     int32_t *N = e->field[FIELD_N], *M = e->field[FIELD_M], *L = e->field[FIELD_L];
     int y;
@@ -411,6 +419,7 @@ void ChainReact(ChainSys *cs, Env *e, uint32_t tick) {
                     int tl = b->len[t];
                     float pc = p->copyRate * dt * (qr == 2 ? 1.0f : 0.5f) / (float)tl;
                     if (t == k) pc *= p->selfCopy;
+                    else if (tagLen > 0 && (tl < tagLen || ((b->seq[t] ^ seq) & tagMask))) pc *= p->tagMiss;
                     if (m >= tl && RngFloat(&r) < pc) {
                         if (births < rowBudget) {
                             uint64_t cseq = b->seq[t];

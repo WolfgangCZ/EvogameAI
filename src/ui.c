@@ -126,6 +126,8 @@ static void DrawChainsTab(Simulation *s, int px, int py, int panelX, int panelW)
     p->selfCopy   = Slider(px, py, panelW, "Self copy", TextFormat("%.2f", p->selfCopy), p->selfCopy, 0.0f, 1.0f); py += 17;
     p->mutation   = LogSlider(px, py, panelW, "Mutation",  p->mutation,  1e-4f, 0.3f);   py += 17;
     p->synthRate  = LogSlider(px, py, panelW, "Synthase",  p->synthRate, 0.01f, 20.0f);  py += 17;
+    p->tagLen     = (float)(int)Slider(px, py, panelW, "Tag len", TextFormat("%d", (int)p->tagLen), p->tagLen, 0.0f, 6.99f); py += 17;
+    p->tagMiss    = LogSlider(px, py, panelW, "Tag miss",  p->tagMiss,   1e-3f, 1.0f);   py += 17;
     p->jiggle     = Slider(px, py, panelW, "Jiggle", TextFormat("%.2f", p->jiggle), p->jiggle, 0.0f, 3.0f); py += 17;
     p->sink       = Slider(px, py, panelW, "Sink", TextFormat("%.2f", p->sink), p->sink, -1.0f, 1.0f); py += 17;
     Separator(panelX, panelW, &py);

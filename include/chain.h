@@ -42,7 +42,10 @@ typedef struct {
     float mutation;       /* per-letter copy error probability */
     float synthRate;      /* M→L conversions per second by an exact synthase */
     float stabilizer;     /* breakage multiplier with exact stabilizer */
-    float jiggle;         /* Brownian step, cells per sqrt(second) */
+    float tagLen;         /* template recognition: first N letters must match the replicase's own (0 = off) */
+    float tagMiss;        /* copy-rate factor for templates without the matching tag */
+    float jiggle;         /* Brownian step of a 2-letter chain, cells per sqrt(second);
+                             scaled by sqrt(2/len): bigger molecules move less */
     float sink;           /* sinking speed, cells per second */
 } ChainParams;
 
