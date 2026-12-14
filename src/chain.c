@@ -145,7 +145,7 @@ void ChainParamsDefault(ChainParams *p) {
     p->synthRate  = 1.0f;
     p->stabilizer = 0.5f;
     p->ligase     = 1.0f;
-    p->pigment    = 2.0f;
+    p->pigment    = 10.0f;   /* 2 was too weak: ~0.5 M/s per chain vs 24 M per genome copy */
     p->tagLen     = 3.0f;
     p->tagMiss    = 0.05f;
     p->jiggle     = 0.5f;

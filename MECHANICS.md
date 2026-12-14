@@ -78,7 +78,7 @@ An ability exists when a short letter pattern (a **motif**) appears anywhere in 
 | **Synthase** | `DCCABD` (6 letters) | Turns local M into L | 1 per second (`synth`) | half |
 | **Stabilizer** | `BDADB` (5 letters) | Protects the chain from breaking and fraying | × `stabilizer` 0.5 | × 0.75 |
 | **Ligase** | `CBADAC` (6 letters) | Repairs others: when any chain in its group (same tile if free, same vesicle if enclosed) breaks, the break is sealed with chance sL/(sL+1), L = number of ligases in the group | `ligase` s = 1 (one exact ligase seals 50%) | counts as 0.5 ligase |
-| **Pigment** | `BDCADC` (6 letters) | Captures light: turns one N of its group (tile if free, vesicle interior if enclosed) into M. Rate × local light × day cycle, so it only works in the lit band | `pigment` 2 per second at light 1 | half |
+| **Pigment** | `BDCADC` (6 letters) | Captures light: turns one N of its group (tile if free, vesicle interior if enclosed) into M. Rate × local light × day cycle, so it only works in the lit band | `pigment` 10 per second at light 1 | half |
 
 Longer motifs are rarer by chance (about 4⁻ᵏ per position), so stabilizers appear most often and replicases least often.
 
@@ -93,7 +93,7 @@ At most one of the "change" events (break or fray) happens to a chain per tick.
 | **Fraying** | One end letter falls off and becomes N. This is a constant loss, while growth depends on M, so chains survive only in monomer-rich zones | `fray` 0.008 |
 | **Copying** (replicase only) | See below | `copy` 5 |
 | **Synthesis** (synthase only) | One M becomes L | `synth` 1 |
-| **Light capture** (pigment only) | One N becomes M, chance `pigment` × light × day per second | `pigment` 2 |
+| **Light capture** (pigment only) | One N becomes M, chance `pigment` × light × day per second | `pigment` 10 |
 | **Movement** | Free chains: carried by the current, plus a random Brownian jiggle. Longer chains jiggle less (step ∝ √(2/length)). Optional sinking. Enclosed chains ride with their vesicle at a fixed offset (no jiggle: position inside does not affect chemistry) | `jiggle` 0.5, `sink` 0 |
 
 #### Copying in detail (how replication and evolution happen)
@@ -137,7 +137,7 @@ A vesicle is a **membrane** (lipid units), **internal pools of M and N**, the **
 |---|---|
 | **Inspect** (key I, left click) | Shows a tile's fields, light, vent and current, and its chains with motif letters coloured. When zoomed in, selects one chain and follows it until it changes |
 | **Seed** (key S, left click) | Injects copies of a typed sequence, optionally wrapped in a new vesicle (a protocell). Their letters and the membrane are taken from that tile's fields, so matter stays conserved |
-| **Presets** | Save and load all parameters (`presets/<name>.txt`, `--preset FILE`) |
+| **Presets** | Save and load all parameters (`presets/<name>.txt`, `--preset FILE`). A preset may list only some values; the rest stay as they are. Included: `scarce` (5× less abiotic N → M: `rxLight` 0.01, `rxVentM` 0.1), where pigment protocells win |
 | **Sliders** | Every parameter above can be changed live |
 
 ## 6. Not yet in the simulation

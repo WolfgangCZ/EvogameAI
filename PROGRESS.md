@@ -379,6 +379,7 @@ Complementary copying makes replication two-step and slower, strongly couples it
 | same + tight M membrane (`vesPerm` 0.05) | 6.6k | 7.5 | 469 → 71 (no pigment: 5.8k vesicles) |
 | pigment gene, `pigment` 10 | **90.6k** | 291 | 11.3k → 5.5k |
 
+- Decision (user): `pigment` default 2 → **10**; scarce world as preset `presets/scarce.txt` (world defaults unchanged)
 - Finding: leaking is not the main problem (tight membranes starve everyone, M import stays the main source). At 2/s a pigment makes ~0.5 M/s averaged over the day vs 24 M per genome copy: too weak. At 10/s pigment protocells grow 5.5× larger than non-pigment ones in scarce water, and the gene is kept much better (the replicase gene is now the one being lost fastest)
 
 ### Visual: enclosed chains distinct ✅ (confirmed by user; build.ps1 now skips old 32-bit MinGW.org GCC 6)

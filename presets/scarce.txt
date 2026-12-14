@@ -1,0 +1,5 @@
+# Scarce world: 5x less abiotic N->M (light and vents), so energy capture by
+# pigment protocells pays off. Applies on top of the current settings.
+# Seed protocells with ACDBBACDCCABDBDADBBDCADC (replicase+synthase+stabilizer+pigment).
+rxLight=0.01
+rxVentM=0.1
