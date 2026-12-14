@@ -279,9 +279,23 @@ Ligase helps (synthase protocells 3× the control) but is itself lost: its benef
 - Spontaneous soup, 20 min (no seeding): cycles **on** → 318 vesicles with exact replicase emerged by themselves at 1200 s (18k enclosed chains); cycles **off** → none (single seed, to be confirmed)
 - 100 protocells, 20 min: cycles on vs off are similar (at 1000 s vesicles with exact replicase 7.3k vs 6.1k, synthase 8.0k vs 9.7k; free chains at 1200 s 0.73M vs 0.89M). Cycles do not harm protocells
 
+### Step 3e — Complementary copying + duplexes
+- Copies are complementary strands (A↔B, C↔D, not reversed); tag recognition accepts own tag or its complement; copy and template stay paired (inactive, not copyable) until heat/vents separate them: `melt` 0.05 × heat^6 × (1 + 4·vent). `complement` 0 restores direct copies
+- 1 byte per chain (`dup`); glyphs dark with a bar, `=` in inspector, "minus strand of" line; CHAINS tab paired % + chart; bench `paired`/`melt/s`
+- Determinism 1 vs 20 threads bit-identical; conservation OK
+
+| 20 min | complement on | complement off |
+|---|---|---|
+| 100 protocells: vesicles with exact replicase at 1000 / 1200 s | 2,061 / 333 (oscillates with the heat cycle) | 7,255 / ~6k |
+| 100 protocells: copies/s replicase vs other at 1000 s | 85 vs 195 | 578 vs 2,467 |
+| 100 protocells: free chains at 1200 s, ms/tick | 72k, 4.1 ms | 734k, 8.8 ms |
+| no seeding: replicators emerge by 1200 s | no | yes (318 vesicles with replicase) |
+
+Complementary copying makes replication two-step and slower, strongly couples it to the temperature cycle, cuts the parasite share and the free-chain explosion (2× faster sim), but spontaneous emergence did not happen within 20 min.
+
 ## Planned mechanisms (order agreed)
-1. **Environmental cycles**: day/night, temperature, wet/dry phases modulating rates
-2. **Complementary copying**: copies are complementary strands (A↔B, C↔D), duplexes need heat to separate; minus strands inactive
+1. ✅ **Environmental cycles**: day/night, temperature, wet/dry phases modulating rates
+2. ✅ **Complementary copying**: copies are complementary strands (A↔B, C↔D), duplexes need heat to separate; minus strands inactive
 3. **Recombination**: template switching during copying (hybrid copies, gene linking)
 4. **Vesicle fusion + lipid competition**: merging contents (horizontal transfer), better membranes steal lipid
 5. **Mineral surfaces**: clay catalysis map (polymerization, vesicle formation)

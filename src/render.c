@@ -244,8 +244,13 @@ static void DrawChainGlyphs(const Simulation *s, Camera2D cam, int vpW, int vpH)
                 Color col = GlyphColor(cs->a.abil[k], len, &exact);
                 Vector2 p = { cs->a.x[k] * TILE_PX + shift, cs->a.y[k] * TILE_PX };
                 float r = GlyphRadius(len);
+                bool dup = cs->a.dup[k] != 0;
+                if (dup) { col.r = (unsigned char)(col.r / 2); col.g = (unsigned char)(col.g / 2); col.b = (unsigned char)(col.b / 2); }
                 DrawPoly(p, 6, r, 0.0f, col);
-                if (exact) DrawPolyLinesEx(p, 6, r + 2.0f * ringW, 0.0f, ringW, WHITE);
+                if (exact) DrawPolyLinesEx(p, 6, r + 2.0f * ringW, 0.0f, ringW, dup ? GRAY : WHITE);
+                if (dup)   /* paired: a bar across (the partner strand) */
+                    DrawLineEx((Vector2){ p.x - r, p.y }, (Vector2){ p.x + r, p.y }, 2.0f * ringW,
+                               (Color){ 220, 200, 255, 220 });
             }
         }
     }

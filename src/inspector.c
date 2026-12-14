@@ -301,6 +301,7 @@ void InspectorDraw(Inspector *in, const Simulation *s) {
             if (hover && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) SelectChain(in, cs, k);
             if (!vesMode && cs->a.ves[k] >= 0) DrawText("v", px - 1, ry, 10, kMembrane);
             DrawText(TextFormat("%2d", cs->a.len[k]), px + 6, ry, 10, dim);
+            if (cs->a.dup[k]) DrawText("=", px + 19, ry, 10, (Color){ 200, 170, 255, 255 });
             DrawSequence(px + 26, ry, cs->a.seq[k], cs->a.len[k], 10);
         }
     }
@@ -317,6 +318,11 @@ void InspectorDraw(Inspector *in, const Simulation *s) {
                  px, py, 10, txt); py += INSP_ROW_H + 2;
         DrawSequence(px, py, in->seq, in->len, 10); py += INSP_ROW_H + 2;
         DrawText(AbilityText(ChainAbilities(in->seq, in->len)), px, py, 10, txt); py += INSP_ROW_H;
+        uint8_t cab = ChainAbilities(ChainComplement(in->seq, in->len), in->len);
+        if (cab) {   /* a minus strand: its copy would carry these */
+            DrawText(TextFormat("minus strand of: %s", AbilityText(cab)), px, py, 10, (Color){ 200, 170, 255, 255 });
+            py += INSP_ROW_H;
+        }
         if (in->lost) DrawText("LOST: it broke, frayed, grew, or moved too far", px, py, 10, ORANGE);
         else DrawText(TextFormat("following at (%.1f, %.1f)", in->x, in->y), px, py, 10, (Color){ 120, 200, 120, 255 });
         py += INSP_ROW_H;

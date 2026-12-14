@@ -32,7 +32,7 @@ static int      s_motifLen[MOTIF_COUNT];
 enum {
     RS_DIMERS = 0, RS_ELONG, RS_BREAKS, RS_COPY_REP, RS_COPY_OTHER, RS_MUTANTS,
     RS_SYNTH, RS_DROPPED, RS_FRAY, RS_DN, RS_DM, RS_DL, RS_OUT, RS_LETTERS,
-    RS_REPAIR, RS_VFORM, RS_VDIV, RS_VBURST, RS_VDROP, RS_ENCLOSED,
+    RS_REPAIR, RS_MELT, RS_DUPLEX, RS_VFORM, RS_VDIV, RS_VBURST, RS_VDROP, RS_ENCLOSED,
     RS_ABIL,                                  /* ABIL_COUNT * 2 entries follow */
     RS_COUNT = RS_ABIL + ABIL_COUNT * 2
 };
@@ -140,6 +140,10 @@ void ChainParamsDefault(ChainParams *p) {
     p->synthRate  = 1.0f;
     p->stabilizer = 0.5f;
     p->ligase     = 1.0f;
+    p->complement = 1.0f;
+    p->melt       = 0.05f;
+    p->meltExp    = 6.0f;
+    p->meltVent   = 4.0f;
     p->tagLen     = 3.0f;
     p->tagMiss    = 0.05f;
     p->jiggle     = 0.5f;
@@ -153,11 +157,12 @@ static bool AllocArrays(ChainArrays *a, size_t n) {
     a->len  = malloc(n);
     a->abil = malloc(n);
     a->ves  = malloc(sizeof(int32_t) * n);
-    return a->x && a->y && a->seq && a->len && a->abil && a->ves;
+    a->dup  = malloc(n);
+    return a->x && a->y && a->seq && a->len && a->abil && a->ves && a->dup;
 }
 
 static void FreeArrays(ChainArrays *a) {
-    free(a->x); free(a->y); free(a->seq); free(a->len); free(a->abil); free(a->ves);
+    free(a->x); free(a->y); free(a->seq); free(a->len); free(a->abil); free(a->ves); free(a->dup);
     memset(a, 0, sizeof(*a));
 }
 
@@ -179,6 +184,7 @@ bool ChainSysCreate(ChainSys *cs, int capacity, int vesCapacity) {
     cs->alive     = malloc(n);
     cs->childSeq  = malloc(sizeof(uint64_t) * n);
     cs->childLen  = malloc(n);
+    cs->childDup  = malloc(n);
     cs->dimer     = malloc(FIELD_TILES);
     cs->rowStats  = malloc(sizeof(int64_t) * FIELD_H * RS_COUNT);
     cs->rowOut    = malloc(sizeof(int32_t) * (FIELD_H + 1));
@@ -191,7 +197,7 @@ bool ChainSysCreate(ChainSys *cs, int capacity, int vesCapacity) {
     cs->sortBlock = malloc(sizeof(int32_t) * ((size_t)cs->sortThreads + 1));
     cs->sortRun   = malloc(sizeof(int32_t) * (size_t)cs->maxKeys);
     ok = ok && cs->vtag && cs->ctag && cs->sortHist && cs->sortBlock && cs->sortRun && cs->tileStart && cs->sortStart && cs->tileOf && cs->alive && cs->childSeq &&
-         cs->childLen && cs->dimer && cs->rowStats && cs->rowOut;
+         cs->childLen && cs->childDup && cs->dimer && cs->rowStats && cs->rowOut;
     if (!ok) {
         ChainSysDestroy(cs);
         return false;
@@ -204,7 +210,7 @@ void ChainSysDestroy(ChainSys *cs) {
     FreeArrays(&cs->a);
     FreeArrays(&cs->b);
     free(cs->tileStart); free(cs->sortStart); free(cs->tileOf); free(cs->alive);
-    free(cs->childSeq); free(cs->childLen); free(cs->dimer); free(cs->rowStats); free(cs->rowOut);
+    free(cs->childSeq); free(cs->childLen); free(cs->childDup); free(cs->dimer); free(cs->rowStats); free(cs->rowOut);
     free(cs->sortHist); free(cs->sortBlock); free(cs->sortRun);
     free(cs->vtag); free(cs->ctag);
     memset(cs, 0, sizeof(*cs));
@@ -238,6 +244,7 @@ int ChainInject(ChainSys *cs, Env *e, int tile, uint64_t seq, int len, int count
     memmove(a->len + at + count,  a->len + at,  (size_t)tail);
     memmove(a->abil + at + count, a->abil + at, (size_t)tail);
     memmove(a->ves + at + count,  a->ves + at,  sizeof(int32_t) * (size_t)tail);
+    memmove(a->dup + at + count,  a->dup + at,  (size_t)tail);
     for (int c = tile + 1; c <= FIELD_TILES; c++) cs->tileStart[c] += count;
 
     uint8_t abil = ChainAbilities(seq, len);
@@ -250,6 +257,7 @@ int ChainInject(ChainSys *cs, Env *e, int tile, uint64_t seq, int len, int count
         a->len[at + i]  = (uint8_t)len;
         a->abil[at + i] = abil;
         a->ves[at + i]  = -1;
+        a->dup[at + i]  = 0;
     }
     cs->count   += count;
     cs->letters += need;
@@ -331,7 +339,7 @@ void ChainMove(ChainSys *cs, const Env *e, const VesSys *vs, uint32_t tick) {
 
 static inline void CopyChain(ChainArrays *b, int p, const ChainArrays *a, int i) {
     b->x[p] = a->x[i]; b->y[p] = a->y[i];
-    b->seq[p] = a->seq[i]; b->len[p] = a->len[i]; b->abil[p] = a->abil[i];
+    b->seq[p] = a->seq[i]; b->len[p] = a->len[i]; b->abil[p] = a->abil[i]; b->dup[p] = a->dup[i];
     b->ves[p] = a->ves[i];
 }
 
@@ -448,12 +456,14 @@ typedef struct {
     float    heat;       /* temperature cycle: breakage × heat */
     float    copyMul;    /* copying × (2 - heat) */
     float    conc;       /* wet/dry cycle: elongation × conc */
+    float    melt;       /* duplex separation per tick at heat (before the vent factor) */
+    bool     comp;       /* complementary copying on */
 } ChemCtx;
 
 /* Ligase strength of a group: exact motif 1, one mismatch 0.5 */
 static float GroupLigase(const ChainArrays *b, int gs, int ge) {
     int q = 0;
-    for (int i = gs; i < ge; i++) q += (int)ABIL_Q(b->abil[i], ABIL_LIGASE);
+    for (int i = gs; i < ge; i++) q += b->dup[i] ? 0 : (int)ABIL_Q(b->abil[i], ABIL_LIGASE);
     return 0.5f * (float)q;
 }
 
@@ -464,7 +474,7 @@ static float GroupLigase(const ChainArrays *b, int gs, int ge) {
    lazily at the group's first break, so groups without breaks pay nothing). */
 static inline void ChainChem(ChainSys *cs, const ChemCtx *cx, uint32_t tick, int k, int gs, int ge,
                              int32_t *pm, int32_t *pn, int32_t *psyn, float light, float breakMul,
-                             float *lig, int *births, int *out, int64_t *rs) {
+                             float meltP, float *lig, int *births, int *out, int64_t *rs) {
     const ChainParams *p = cx->p;
     const float dt = cx->dt;
     ChainArrays *b = &cs->b;
@@ -477,6 +487,15 @@ static inline void ChainChem(ChainSys *cs, const ChemCtx *cx, uint32_t tick, int
 
     cs->alive[k]    = 1;
     cs->childLen[k] = 0;
+    cs->childDup[k] = 0;
+
+    /* Duplex: a paired strand comes free with heat (and near vents) */
+    bool paired = b->dup[k] != 0;
+    if (paired && RngFloat(&r) < meltP) {
+        b->dup[k] = 0;
+        paired = false;
+        rs[RS_MELT]++;
+    }
 
     /* Breakage (hydrolysis, UV): splits at a random bond */
     float pb = p->breakRate * breakMul * cx->heat * dt * (float)(len - 1) * (1.0f + p->lightBreak * light);
@@ -510,6 +529,7 @@ static inline void ChainChem(ChainSys *cs, const ChemCtx *cx, uint32_t tick, int
         } else if (*births < cx->rowBudget) {
             cs->childSeq[k] = seq >> (2 * cut);
             cs->childLen[k] = (uint8_t)rl;
+            cs->childDup[k] = (uint8_t)paired;   /* pieces of a duplex stay paired */
             (*births)++; (*out)++;
         } else {
             *pn += rl;
@@ -547,6 +567,9 @@ static inline void ChainChem(ChainSys *cs, const ChemCtx *cx, uint32_t tick, int
         rs[RS_ELONG]++;
     }
 
+    /* A paired strand can't fold: no catalysis */
+    if (paired) { *pm = m; return; }
+
     /* Synthase: M → L (into the membrane when enclosed) */
     uint32_t qy = ABIL_Q(abil, ABIL_SYNTHASE);
     if (qy && m > 0 && RngFloat(&r) < p->synthRate * dt * (qy == 2 ? 1.0f : 0.5f)) {
@@ -560,11 +583,17 @@ static inline void ChainChem(ChainSys *cs, const ChemCtx *cx, uint32_t tick, int
         int t  = gs + RngInt(&r, 0, ge - gs - 1);
         int tl = b->len[t];
         float pc = p->copyRate * cx->copyMul * dt * (qr == 2 ? 1.0f : 0.5f) / (float)tl;
+        uint64_t ts = b->seq[t];
         if (t == k) pc *= p->selfCopy;
-        else if (cx->tagLen > 0 && (tl < cx->tagLen || ((b->seq[t] ^ seq) & cx->tagMask))) pc *= p->tagMiss;
+        else if (cx->tagLen > 0 &&
+                 (tl < cx->tagLen ||
+                  (((ts ^ seq) & cx->tagMask) &&                                   /* own tag */
+                   (!cx->comp || ((ts ^ seq ^ 0x5555555555555555ull) & cx->tagMask)))))  /* or its complement */
+            pc *= p->tagMiss;
+        if (b->dup[t]) pc = 0.0f;   /* a paired template is not accessible */
         if (m >= tl && RngFloat(&r) < pc) {
             if (*births < cx->rowBudget) {
-                uint64_t cseq = b->seq[t];
+                uint64_t cseq = cx->comp ? ChainComplement(ts, tl) : ts;
                 int mutated = 0;
                 for (int i = 0; i < tl; i++) {
                     if (RngFloat(&r) < p->mutation) {
@@ -574,6 +603,12 @@ static inline void ChainChem(ChainSys *cs, const ChemCtx *cx, uint32_t tick, int
                 }
                 cs->childSeq[k] = cseq;
                 cs->childLen[k] = (uint8_t)tl;
+                if (cx->comp) {
+                    /* The new strand stays paired to its template. Writing b->dup[t] is
+                       race-free: t is in this group, processed by this thread. */
+                    cs->childDup[k] = 1;
+                    b->dup[t] = 1;
+                }
                 m -= tl;
                 (*births)++; (*out)++;
                 if (ABIL_Q(b->abil[t], ABIL_REPLICASE)) rs[RS_COPY_REP]++;
@@ -604,6 +639,8 @@ void ChainReact(ChainSys *cs, VesSys *vs, Env *e, uint32_t tick) {
     cx.heat = e->cyc.heat;
     cx.copyMul = EnvCopyFactor(e->cyc.heat);
     cx.conc = e->cyc.conc;
+    cx.comp = p->complement >= 0.5f;
+    cx.melt = p->melt * powf(fmaxf(e->cyc.heat, 0.0f), p->meltExp) * dt;   /* once per tick */
     const float day = e->cyc.day;
     const int vesBudget = (vs->capacity - vs->count) / FIELD_H;
     const int32_t formL = (int32_t)vp->formL, formLipid = (int32_t)vp->formLipid;
@@ -633,6 +670,7 @@ void ChainReact(ChainSys *cs, VesSys *vs, Env *e, uint32_t tick) {
             int32_t n = N[c], m = M[c], l = L[c];
             float light = e->light[c] * day;   /* UV follows the day cycle */
             float ligF = -1.0f;   /* free group's ligase strength, lazy */
+            float meltP = cx.melt * (1.0f + p->meltVent * e->vent[c] * e->cyc.vent);
 
             /* Vesicle formation: lipid self-assembles into a bubble where L is high */
             vs->formed[c] = 0;
@@ -680,7 +718,7 @@ void ChainReact(ChainSys *cs, VesSys *vs, Env *e, uint32_t tick) {
                     out++;
                     continue;
                 }
-                ChainChem(cs, &cx, tick, k, s, end, &m, &n, &l, light, 1.0f, &ligF, &births, &out, rs);
+                ChainChem(cs, &cx, tick, k, s, end, &m, &n, &l, light, 1.0f, meltP, &ligF, &births, &out, rs);
             }
 
             /* Vesicles centred in this tile, and their chains */
@@ -747,7 +785,7 @@ void ChainReact(ChainSys *cs, VesSys *vs, Env *e, uint32_t tick) {
                     }
                 }
                 for (int k = gs; k < ge; k++) {
-                    ChainChem(cs, &cx, tick, k, gs, ge, &vm, &vn, &lip, light, vp->shield, &ligV, &births, &out, rs);
+                    ChainChem(cs, &cx, tick, k, gs, ge, &vm, &vn, &lip, light, vp->shield, meltP, &ligV, &births, &out, rs);
                     uint32_t h = Hash32((uint32_t)k, tick, 53u);
                     bool div = vs->divides[sv] != 0;
                     bool lk = (h >> 8) < leakThresh;
@@ -787,10 +825,11 @@ static inline int32_t RemapVes(const VesSys *vs, int32_t tag) {
 }
 
 static inline void WriteChain(ChainArrays *a, VesArrays *va, int o, float x, float y, uint64_t seq,
-                              int len, uint8_t abil, int32_t ves, int64_t *rs) {
+                              int len, uint8_t abil, int32_t ves, uint8_t dup, int64_t *rs) {
     a->x[o] = x; a->y[o] = y;
-    a->seq[o] = seq; a->len[o] = (uint8_t)len; a->abil[o] = abil; a->ves[o] = ves;
+    a->seq[o] = seq; a->len[o] = (uint8_t)len; a->abil[o] = abil; a->ves[o] = ves; a->dup[o] = dup;
     rs[RS_LETTERS] += len;
+    rs[RS_DUPLEX] += dup;
     for (int ab = 0; ab < ABIL_COUNT; ab++) {
         uint32_t q = ABIL_Q(abil, ab);
         if (q) rs[RS_ABIL + ab * 2 + (q - 1)]++;
@@ -815,7 +854,7 @@ static inline void CommitChain(ChainSys *cs, VesSys *vs, int k, int x, int y, in
     ChainArrays *a = &cs->a;
     if (cs->alive[k])
         WriteChain(a, &vs->a, (*o)++, b->x[k], b->y[k], b->seq[k], b->len[k], b->abil[k],
-                   RemapVes(vs, cs->vtag[k]), rs);
+                   RemapVes(vs, cs->vtag[k]), b->dup[k], rs);
     if (cs->childLen[k]) {
         uint32_t h = Hash32((uint32_t)k, tick, 17u);
         float nx = b->x[k] + ((float)(h & 0xFFu) / 255.0f - 0.5f) * 0.4f;
@@ -830,7 +869,7 @@ static inline void CommitChain(ChainSys *cs, VesSys *vs, int k, int x, int y, in
         }
         uint64_t sq = cs->childSeq[k];
         int ln = cs->childLen[k];
-        WriteChain(a, &vs->a, (*o)++, nx, ny, sq, ln, ChainAbilities(sq, ln), ves, rs);
+        WriteChain(a, &vs->a, (*o)++, nx, ny, sq, ln, ChainAbilities(sq, ln), ves, cs->childDup[k], rs);
     }
 }
 
@@ -857,7 +896,7 @@ void ChainCommit(ChainSys *cs, VesSys *vs, uint32_t tick) {
                 uint32_t h = Hash32((uint32_t)c, tick, 19u);
                 uint64_t sq = (uint64_t)(cs->dimer[c] & 0xFu);
                 WriteChain(a, &vs->a, o++, (float)x + (float)(h & 0xFFFFu) / 65536.0f,
-                           (float)y + (float)(h >> 16) / 65536.0f, sq, 2, ChainAbilities(sq, 2), -1, rs);
+                           (float)y + (float)(h >> 16) / 65536.0f, sq, 2, ChainAbilities(sq, 2), -1, 0, rs);
             }
             for (int sv = vs->sortStart[c]; sv < vs->sortStart[c + 1]; sv++)
                 for (int k = cs->sortStart[FIELD_TILES + sv]; k < cs->sortStart[FIELD_TILES + sv + 1]; k++)
@@ -882,6 +921,8 @@ void ChainCommit(ChainSys *cs, VesSys *vs, uint32_t tick) {
     cs->ev.dropped         = sum[RS_DROPPED];
     cs->ev.frays           = sum[RS_FRAY];
     cs->ev.repairs         = sum[RS_REPAIR];
+    cs->ev.melts           = sum[RS_MELT];
+    cs->duplexed           = sum[RS_DUPLEX];
     cs->ev.vesFormed       = sum[RS_VFORM];
     cs->ev.vesDivided      = sum[RS_VDIV];
     cs->ev.vesBurst        = sum[RS_VBURST];

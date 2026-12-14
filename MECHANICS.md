@@ -52,7 +52,7 @@ Four global rhythms; each is a factor = max(0, 1 + amp · sin(2π t / period)), 
 
 ### Chains
 A chain is an RNA-like molecule: a sequence of **2 to 32 letters** from {A, B, C, D}.
-- **Storage:** position (x, y), sequence (2 bits per letter packed into one 64-bit number), length, and its abilities, which are cached and recomputed only when the sequence changes.
+- **Storage:** position (x, y), sequence (2 bits per letter packed into one 64-bit number), length, its abilities (cached and recomputed only when the sequence changes), enclosing vesicle, and a **paired** flag (duplex, see copying).
 - **Capacity:** 2M chains by default (`--chains N`). Births that would go over the limit are blocked, and the matter stays in the field.
 - **Interaction range:** a chain only interacts with its own grid tile (its local monomer and the other chains in that tile).
 
@@ -77,7 +77,8 @@ At most one of the "change" events (break or fray) happens to a chain per tick.
 | **Growth** | The chain adds one random letter, taken from the tile's M. Rate ∝ local M | `grow` 1.5e-4 |
 | **Breakage** | A random bond breaks, giving two chains. Chance ∝ number of bonds; stronger in light (UV damage). Pieces shorter than 2 letters dissolve into N | `break` 0.002, `uvBreak` 1.0 |
 | **Fraying** | One end letter falls off and becomes N. This is a constant loss, while growth depends on M, so chains survive only in monomer-rich zones | `fray` 0.008 |
-| **Copying** (replicase only) | See below | `copy` 5 |
+| **Copying** (replicase only, not while paired) | See below | `copy` 5 |
+| **Separation** (paired chains) | A paired strand comes free with chance `melt` × heat^`meltExp` × (1 + `meltVent` × vent) per second: hot phases and vents separate duplexes, cool phases keep them | `melt` 0.05, `meltExp` 6, `meltVent` 4 |
 | **Synthesis** (synthase only) | One M becomes L | `synth` 1 |
 | **Movement** | Carried by the current, plus a random Brownian jiggle. Longer chains jiggle less (step ∝ √(2/length)). Optional sinking | `jiggle` 0.5, `sink` 0 |
 
@@ -87,9 +88,11 @@ At most one of the "change" events (break or fray) happens to a chain per tick.
    - Short templates copy faster.
    - A one-mismatch replicase copies at half rate.
    - Copying itself is reduced × `selfCopy` (0.1).
-3. **Template recognition:** the template must start with the same first `tagLen` (3) letters as the replicase. If it doesn't, the rate is × `tagMiss` (0.05). This way a replicase mostly copies its own kind, the way real polymerases bind a start sequence.
+3. **Template recognition:** the template must start with the same first `tagLen` (3) letters as the replicase, **or their complement** (so both strands of its own kind are recognized). If not, the rate is × `tagMiss` (0.05). This way a replicase mostly copies its own kind, the way real polymerases bind a start sequence.
 4. The copy needs as many M in the tile as it has letters. The new chain appears right next to the parent.
-5. **Mutation:** each copied letter has a `mutation` (1 %) chance to become a random letter. Mutations can create new motifs, break existing ones, or produce **parasites**: chains that keep the tag but lost the replicase motif, so they get copied without copying anything themselves.
+5. **Complementary copy** (`complement` = 1, default): the new chain is the **complementary strand** of the template: A↔B, C↔D (strands are not reversed, a simplification). A complementary strand ("minus strand") normally has no working motifs, but copying it gives back the original. So a gene needs **two copy rounds** to multiply. With `complement` = 0 the copy is a direct duplicate (the old behaviour).
+6. **Duplex:** the new strand stays **paired** to its template. While paired, neither strand can act (no copying, synthesis or ligase repair: a paired strand can't fold) and neither can be used as a template. Breakage and fraying still happen (pieces stay paired). Heat separates them (table above). So copying prefers cool phases (copy rate × (2 − heat)), separation needs hot phases or vents: **temperature cycles drive replication**, as in real thermal-cycling theories of early life. On screen: paired chains are dark glyphs with a bar across, marked `=` in the inspector list; the inspector shows which genes a selected minus strand encodes.
+7. **Mutation:** each copied letter has a `mutation` (1 %) chance to become a random letter. Mutations can create new motifs, break existing ones, or produce **parasites**: chains that keep the tag but lost the replicase motif, so they get copied without copying anything themselves.
 
 #### What this produces (default parameters)
 - **0–5 min:** random short chains form in the monomer-rich zones: the lit band under the surface and the vent plumes.
