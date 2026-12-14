@@ -1,7 +1,8 @@
 #pragma once
 
-#include "creature.h"
+#include "simulation.h"
 
-/* Draw the neural network inspector overlay for the selected creature.
-   Call in screen-space (outside BeginMode2D). */
-void NNViewDraw(const Creature *c);
+/* Draw the neural network inspector overlay for creature `index`.
+   Live node values come from s->inspectVals (set s->inspectSlot to the
+   creature's genome slot before stepping). Call in screen space. */
+void NNViewDraw(const Simulation *s, int index);

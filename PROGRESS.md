@@ -78,4 +78,56 @@
 - **Energy cost row added to NN inspector**: shows `base`, `vis`, `move+`, and `max` drain/s computed from live genome values
 - **INPUTS/OUTPUTS label overlap fixed**: column labels now anchored below the separator via `colLabelY`, not at a magic offset from `NODES_TOP`
 
+## Performance rewrite (2026-12-14) ✅
+User manual test: the game works (zoom, selection/inspector, T/R/V toggles).
+Goal: maximize entity count (new #1 priority in CLAUDE.md).
+
+**Architecture**
+- Creatures stored as SoA hot arrays, compacted by swap-remove; genomes in a separate slot pool (`gslot`, `slotId`, `slotToIndex`)
+- Capacities set at runtime (`--cap`, default 100k; `--food`, default 50k), heap-allocated once; no per-tick allocation
+- Spatial grid rebuilt each tick by counting sort (contiguous per cell); 100 px cells
+- Nearest-in-cone query: outward ring search with early exit, cell-box pruning, cone-edge half-plane cell culling, and no trig (dot/cross products)
+- NN compiled at birth into a flat `Brain` (topological order, contiguous incoming connections) and evaluated in one pass
+- Sense+think phase parallelized with OpenMP (`--threads N`); deterministic regardless of thread count
+- Explicit-state RNG (`rng.h`) replaces global `GetRandomValue` in the sim
+- Fixed timestep (`FIXED_DT`); speed = steps per frame (1–100) or Turbo (fills the frame budget)
+- Rendering moved to `render.c`: view culling, LOD (dots / 8-segment circles / full detail), cones only at zoom ≥ 0.5 or for the selected creature; world rendering can be toggled off
+- `--bench N` headless benchmark with per-phase timing; live perf numbers in the UI
+- Release: `/O2 /fp:fast` (`-O3 -ffast-math`), LTO
+
+**Bugs fixed**
+- Sim dt was frame time (non-deterministic, unstable at high speed)
+- Vision grid range missed one column/row across the left/top wrap (int truncation of negative values)
+- NN split mutation could create a connection evaluated in the wrong order (signal silently 0). Hidden nodes now have topological ranks
+- Inspector selection followed the array slot and jumped to newborns. Now tracked by slot + id
+- Offspring were clamped at world edges instead of wrapped; child energy wasn't capped to its own max
+- ESC both deselected and closed the window
+- Removed stale root `config.h`, the unused `GenomeEncode/Decode` declarations, and the `creature.c/h` module
+
+**Measurements (dev machine, Release, 20 HW threads, 8000 food)**
+| Version | Creatures | Threads | ms/tick |
+|---|---|---|---|
+| old (AoS) | ~2660 (cap 3000) | 1 | 1.76 |
+| new | 3000 | 1 | 1.28 |
+| new | 3000 | 20 | 0.44 |
+| new, 50k food | 50000 | 1 | 23.2 |
+
+**User benchmark run (2026-12-14), `--bench 50000 --food 50000`, 1000 ticks**
+| Threads | total | grid | sense | physics | eat | life |
+|---|---|---|---|---|---|---|
+| 1  | 25.74 ms | 0.54 | 22.23 | 1.18 | 1.70 | 0.09 |
+| 20 | 5.21 ms  | 0.55 | 1.73  | 1.17 | 1.67 | 0.09 |
+
+Sensing scales 12.8× on 20 threads. The phases that still run on one thread (grid, physics, eat) are now 65% of the tick, so they are the next bottleneck (Amdahl's law).
+
+Grid cell-size experiment at 50k creatures (single thread): sensing takes 19.8 ms with 100 px cells vs 33.5 ms with 200 px.
+
+Grid query verified against brute force: 200k random queries (wrap edges, cones up to 360°, radius up to 1000, self-exclusion), 0 mismatches.
+
+**Known limitations**
+- Vision is now capped at 1000 px (was uncapped) to bound query cost
+- Single-threaded sensing (~400 ns/creature at 50k) is the dominant cost; next candidates are profiling cache misses in `Brain`, fast tanh/sigmoid approximations, and per-cell SoA locality
+- Render cost not yet measured at high counts (needs a user run)
+- Debug build not exercised this step
+
 ## Milestone 8 — Biomes + Events 🔲

@@ -1,0 +1,80 @@
+# Glossary
+
+Terms that came up while developing this project, with explanations in the context of this codebase.
+
+---
+
+### Amdahl's law
+The speedup from parallelizing is limited by the part that stays serial. If a tick takes 25.7 ms and 22.2 ms of it is parallelized perfectly, the remaining 3.5 ms still runs on one core, so the tick can never drop below 3.5 ms (max ~7× speedup) no matter how many cores you add. In our 50k benchmark, sensing dropped from 22.2 to 1.7 ms on 20 threads, and the serial phases (grid, physics, eat ≈ 3.4 ms) now dominate.
+
+### AoS — Array of Structures
+A way to store many objects by putting each object's fields together in one struct and keeping an array of those structs:
+
+```c
+typedef struct { float x, y, energy; Genome genome; /* ...~900 bytes... */ } Creature;
+Creature creatures[3000];     // AoS
+```
+
+Easy to read and write. The downside: when a loop needs only one or two fields (say `x` and `y`), the CPU still pulls the whole struct into cache. The CPU loads memory in 64-byte **cache lines**. With a 900-byte creature, reading `x` wastes nearly the whole line, and memory bandwidth (not computation) becomes the bottleneck. The old version of this project used AoS.
+
+### OpenMP
+A compiler extension for easy multithreading. `#pragma omp parallel for` above a loop splits its iterations across CPU cores. It's safe here because during sensing each creature only *reads* shared data and *writes* its own output slot. `schedule(dynamic, 128)` hands out work in chunks of 128 creatures, so fast threads take more chunks. Enabled with `/openmp` (MSVC) or `-fopenmp` (GCC); CMake handles this via `find_package(OpenMP)`.
+
+### Parasite (molecular)
+A molecule that gets copied by others' replication machinery but contributes nothing itself. Short parasites copy fastest, so in an open soup they out-compete the useful replicators and the system collapses. Compartments are the classic solution: a vesicle overrun by parasites stops growing, while vesicles with working replicators divide.
+
+### RNA world
+The hypothesis that early life used RNA both as information (like DNA) and as machinery (like proteins), because some RNA molecules can catalyze reactions, including copying other RNA. Genotype and phenotype are the same molecule.
+
+### SIMD
+"Single Instruction, Multiple Data": CPU instructions (SSE/AVX) that process 4–8 floats at once. Compilers can auto-vectorize simple loops over contiguous arrays, which is another reason to prefer SoA.
+
+### Template replication
+Copying a chain by pairing complementary units onto it, one by one (A↔U, G↔C in RNA). Copy errors are mutations. In real chemistry this needs a catalyst; in our model, a "replicase" chain.
+
+### SoA — Structure of Arrays
+The opposite layout: one array per field, all indexed by the same creature index `i`:
+
+```c
+float *px, *py, *energy;  // px[i], py[i], energy[i] belong to creature i
+```
+
+A loop that touches only positions reads `px`/`py` back-to-back with no wasted bytes. One 64-byte cache line holds 16 floats, so that's 16 creatures' `x` in one memory load. It also lets the compiler use **SIMD** (one instruction processing 4–8 floats at once). The new `Simulation` struct uses SoA for "hot" per-tick data. "Cold" data such as the genome, used only at birth or in the inspector, sits in a separate pool so it doesn't pollute the cache.
+
+### Cache line
+The unit in which the CPU moves data between RAM and its caches: 64 bytes on x86. Reading one byte loads the whole line. Reading RAM costs ~100 ns, while an L1 cache hit costs ~1 ns, so code that uses every byte of each loaded line (see SoA) runs much faster.
+
+### Compartment / protocell
+A membrane bubble (vesicle) that holds molecules inside. A protocell is a vesicle containing replicating molecules: a candidate step between chemistry and life. Compartments keep a molecule's "helpers" and products close together, so a helpful molecule benefits its own copies and not strangers (see Parasite).
+
+### Concentration field
+Storing a chemical as "amount per grid cell" instead of as individual particles. Diffusion becomes a cheap blur over the grid. That's the standard shortcut when millions of small molecules would be too many to track individually.
+
+### Counting sort (spatial grid build)
+How `GridBuild` sorts items by grid cell in O(n): (1) count the items in each cell, (2) a prefix sum turns the counts into start offsets, (3) copy each item into its slot. Afterwards all items of a cell sit next to each other in memory, so a neighbour query reads them sequentially. The old code used linked lists, which jump around memory.
+
+### Culling
+Skipping work for things that can't matter. In rendering: don't draw creatures outside the camera view. In the grid query: skip a cell whose box is farther than the best hit so far, or entirely outside the vision cone.
+
+### Dissipative structure
+An ordered pattern that exists only because energy keeps flowing through it and is "spent" (turned into heat). Examples: a candle flame, a hurricane, a living cell. Cut the energy flow and the order decays. In our soup, the light and the vents are the energy inflow, and all structures (chains, vesicles) slowly decay back into raw nutrient.
+
+### Fast-math (`/fp:fast`, `-ffast-math`)
+Lets the compiler treat float math as ordinary algebra: reorder `(a+b)+c` as `a+(b+c)`, use faster approximate instructions, and assume no NaN/Inf. Results can differ in the last bits, but the code gets faster and easier to vectorize. That's fine for a simulation that doesn't depend on exact IEEE rounding.
+
+### Fixed-point numbers
+Storing fractional amounts as integers of a small unit (e.g. 1 unit = 1/1024 of a monomer). Integer adds and subtracts are exact, so the total matter in the world can be conserved to the last unit, whereas float rounding slowly creates or destroys matter over millions of ticks.
+
+### Fixed timestep
+Every simulation tick advances time by the same `FIXED_DT` (1/60 s), whatever the frame rate. That makes results reproducible and keeps physics stable. Fast-forward means running more ticks per frame, not bigger ones.
+
+### Hydrothermal vent
+A crack in the sea floor releasing hot, mineral-rich water. Alkaline vents are a leading candidate for the origin of life: they supply continuous chemical energy, produce simple organic molecules (including fatty acids, which can form membranes), and have tiny mineral pores that act as natural compartments.
+
+### LOD — Level of Detail
+Draw cheaper versions of objects when they're small on screen. Zoomed out, a creature is a 2-pixel square (one quad); zoomed in, it's a full circle with an outline and heading line, and the vision cone appears only when zoomed in further.
+
+### LTO — Link-Time Optimization
+Normally each `.c` file is compiled and optimized **separately**. The compiler optimizing `simulation.c` can't see inside `grid.c`, so it can't, for example, **inline** `GridNearestInCone` (paste its body at the call site to avoid call overhead and enable further optimizations).
+
+With LTO, the compiler stores an intermediate representation in the object files, and the **linker** runs a final optimization pass over the whole program at once. That allows cross-file inlining, removal of unused code, and better register use. In CMake it's enabled by `CMAKE_INTERPROCEDURAL_OPTIMIZATION` (MSVC calls it `/GL` + `/LTCG`; GCC/Clang call it `-flto`). Cost: slower Release builds.

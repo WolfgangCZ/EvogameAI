@@ -1,138 +1,68 @@
 #include "world.h"
 
 #include <assert.h>
+#include <stdlib.h>
 #include <string.h>
 
-/* ── Internal helpers ────────────────────────────────────────── */
-
-/* Compute the flat grid cell index for a world position. */
-static inline int FoodCellOf(float x, float y) {
-    int col = (int)(x / GRID_CELL_SIZE) % GRID_COLS;
-    int row = (int)(y / GRID_CELL_SIZE) % GRID_ROWS;
-    return row * GRID_COLS + col;
+/* Append one food item at a random position. O(1). */
+static bool SpawnOne(World *w, Rng *rng) {
+    if (w->count >= w->capacity) return false;
+    int i = w->count++;
+    w->x[i]     = RngRange(rng, 0.0f, (float)WORLD_WIDTH);
+    w->y[i]     = RngRange(rng, 0.0f, (float)WORLD_HEIGHT);
+    w->eaten[i] = 0;
+    return true;
 }
 
-/* Insert food slot i into the spatial grid.
-   The plant's position and eaten=false must already be set. */
-static void FoodGridInsert(World *w, int i) {
-    int cell           = FoodCellOf(w->plants[i].position.x, w->plants[i].position.y);
-    w->foodGridCell[i] = cell;
-    w->foodGridNext[i] = w->foodGridHead[cell];
-    w->foodGridHead[cell] = i;
-    w->foodCount++;
-}
-
-/* Spawn one food item into the first available (eaten) slot.
-   Returns true if a slot was found, false if the pool is full. */
-static bool SpawnFood(World *w) {
-    for (int i = 0; i < MAX_FOOD; i++) {
-        if (!w->plants[i].eaten) continue;
-        w->plants[i].position  = (Vector2){
-            (float)GetRandomValue(8, w->width  - 8),
-            (float)GetRandomValue(8, w->height - 8)
-        };
-        w->plants[i].nutrition = FOOD_NUTRITION;
-        w->plants[i].eaten     = false;
-        FoodGridInsert(w, i);
-        return true;
-    }
-    return false;  /* pool full */
-}
-
-/* ── Public API ──────────────────────────────────────────────── */
-
-void WorldInit(World *w) {
-    assert(w != NULL);
+bool WorldCreate(World *w, int capacity, int initialFood, Rng *rng) {
+    assert(w != NULL && capacity > 0 && rng != NULL);
     memset(w, 0, sizeof(*w));
-
-    w->width         = WORLD_WIDTH;
-    w->height        = WORLD_HEIGHT;
-    w->foodTarget    = FOOD_TARGET;
-    w->foodSpawnRate = FOOD_SPAWN_RATE;
-    w->foodCount     = 0;
-
-    /* Initialize spatial grid heads to -1 (empty linked lists) */
-    memset(w->foodGridHead, -1, sizeof(w->foodGridHead));
-    memset(w->foodGridNext, -1, sizeof(w->foodGridNext));
-
-    /* Mark all slots as available */
-    for (int i = 0; i < MAX_FOOD; i++) w->plants[i].eaten = true;
-
-    /* Seed with full target amount */
-    for (int i = 0; i < w->foodTarget; i++) SpawnFood(w);
-}
-
-void WorldUpdate(World *w, float dt) {
-    assert(w != NULL);
-
-    /* Rate-limited spawn, capped at w->foodTarget */
-    if (w->foodCount < w->foodTarget) {
-        w->foodSpawnTimer += dt;
-        float interval = (w->foodSpawnRate > 0.0f) ? 1.0f / w->foodSpawnRate : 9999.0f;
-        while (w->foodSpawnTimer >= interval && w->foodCount < w->foodTarget) {
-            SpawnFood(w);
-            w->foodSpawnTimer -= interval;
-        }
-    } else {
-        w->foodSpawnTimer = 0.0f;  /* don't accumulate while at cap */
+    w->capacity  = capacity;
+    w->target    = initialFood < capacity ? initialFood : capacity;
+    w->spawnRate = FOOD_SPAWN_RATE;
+    w->x     = malloc(sizeof(float) * (size_t)capacity);
+    w->y     = malloc(sizeof(float) * (size_t)capacity);
+    w->eaten = malloc((size_t)capacity);
+    if (!w->x || !w->y || !w->eaten || !GridAlloc(&w->grid, capacity)) {
+        WorldDestroy(w);
+        return false;
     }
-
-    w->tick++;
+    for (int i = 0; i < w->target; i++) SpawnOne(w, rng);
+    return true;
 }
 
-int WorldFoodCount(const World *w) {
-    assert(w != NULL);
-    return w->foodCount;  /* O(1) — maintained incrementally */
+void WorldDestroy(World *w) {
+    if (!w) return;
+    free(w->x); free(w->y); free(w->eaten);
+    GridFree(&w->grid);
+    memset(w, 0, sizeof(*w));
 }
 
-/* Remove food item foodIdx from the spatial grid and decrement foodCount.
-   Must be called before marking the plant as eaten. */
-void WorldFoodGridRemove(World *w, int foodIdx) {
-    assert(w != NULL);
-    assert(foodIdx >= 0 && foodIdx < MAX_FOOD);
-
-    int cell = w->foodGridCell[foodIdx];
-
-    if (w->foodGridHead[cell] == foodIdx) {
-        w->foodGridHead[cell] = w->foodGridNext[foodIdx];
-    } else {
-        int prev = w->foodGridHead[cell];
-        while (prev != -1 && w->foodGridNext[prev] != foodIdx) {
-            prev = w->foodGridNext[prev];
-        }
-        if (prev != -1) w->foodGridNext[prev] = w->foodGridNext[foodIdx];
+void WorldSpawnFood(World *w, float dt, Rng *rng) {
+    int target = w->target < w->capacity ? w->target : w->capacity;
+    if (w->count >= target || w->spawnRate <= 0.0f) {
+        w->spawnTimer = 0.0f;   /* don't accumulate while at cap */
+        return;
     }
-    w->foodGridNext[foodIdx] = -1;
-    w->foodCount--;
+    w->spawnTimer += dt;
+    float interval = 1.0f / w->spawnRate;
+    while (w->spawnTimer >= interval && w->count < target) {
+        SpawnOne(w, rng);
+        w->spawnTimer -= interval;
+    }
+    if (w->count >= target) w->spawnTimer = 0.0f;
 }
 
-void WorldDraw(const World *w) {
-    assert(w != NULL);
+void WorldBuildGrid(World *w) {
+    GridBuild(&w->grid, w->x, w->y, w->count);
+}
 
-    /* World background */
-    DrawRectangle(0, 0, w->width, w->height, (Color){ 18, 38, 18, 255 });
-
-    /* Grid — 200px cells for the larger world */
-    const int gridStep = 200;
-    const Color gridColor = (Color){ 30, 55, 30, 255 };
-    for (int x = 0; x < w->width; x += gridStep)
-        DrawLine(x, 0, x, w->height, gridColor);
-    for (int y = 0; y < w->height; y += gridStep)
-        DrawLine(0, y, w->width, y, gridColor);
-
-    /* World border — bright so it's visible when zoomed out */
-    DrawRectangleLines(0, 0, w->width, w->height, (Color){ 80, 160, 80, 255 });
-
-    /* Food items */
-    const float half = FOOD_SIZE * 0.5f;
-    for (int i = 0; i < MAX_FOOD; i++) {
-        if (!w->plants[i].eaten) {
-            DrawRectangleV(
-                (Vector2){ w->plants[i].position.x - half,
-                           w->plants[i].position.y - half },
-                (Vector2){ FOOD_SIZE, FOOD_SIZE },
-                (Color){ 80, 200, 80, 220 }
-            );
-        }
+void WorldCompactFood(World *w) {
+    for (int i = w->count - 1; i >= 0; i--) {
+        if (!w->eaten[i]) continue;
+        int last = --w->count;
+        w->x[i]     = w->x[last];
+        w->y[i]     = w->y[last];
+        w->eaten[i] = 0;          /* moved item is live (indices > i already checked) */
     }
 }

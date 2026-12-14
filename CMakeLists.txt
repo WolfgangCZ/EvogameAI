@@ -4,6 +4,9 @@ project(evo_sim C)
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 
+option(EVO_OPENMP "Parallelize the sense/think phase with OpenMP" ON)
+option(EVO_NATIVE "Optimize for this machine's CPU (-march=native, non-portable binary)" OFF)
+
 # ── Fetch Raylib ──────────────────────────────────────────────────
 include(FetchContent)
 
@@ -13,11 +16,8 @@ FetchContent_Declare(
     GIT_TAG        5.5
     GIT_SHALLOW    TRUE
 )
-
-# Disable Raylib extras we don't need
 set(BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
 set(BUILD_GAMES    OFF CACHE BOOL "" FORCE)
-
 FetchContent_MakeAvailable(raylib)
 
 # ── Fetch raygui ──────────────────────────────────────────────────
@@ -29,16 +29,27 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(raygui)
 
-# ── Sources ───────────────────────────────────────────────────────
-file(GLOB SOURCES src/*.c)
+# ── Sources (explicit list: new files require editing this) ──────
+set(SOURCES
+    src/main.c
+    src/bench.c
+    src/brain.c
+    src/genome.c
+    src/grid.c
+    src/history.c
+    src/nn_view.c
+    src/render.c
+    src/settings.c
+    src/simulation.c
+    src/timer.c
+    src/ui.c
+    src/world.c
+)
 
 add_executable(${PROJECT_NAME} ${SOURCES})
-
 target_include_directories(${PROJECT_NAME} PRIVATE include ${raygui_SOURCE_DIR}/src)
-
 target_link_libraries(${PROJECT_NAME} PRIVATE raylib)
 
-# ── Platform link extras ──────────────────────────────────────────
 if(WIN32)
     target_link_libraries(${PROJECT_NAME} PRIVATE opengl32 gdi32 winmm)
 elseif(APPLE)
@@ -47,8 +58,36 @@ elseif(UNIX)
     target_link_libraries(${PROJECT_NAME} PRIVATE GL m pthread dl rt X11)
 endif()
 
-# ── Compiler warnings ─────────────────────────────────────────────
+# ── Warnings ──────────────────────────────────────────────────────
 target_compile_options(${PROJECT_NAME} PRIVATE
-    $<$<C_COMPILER_ID:GNU,Clang>: -Wall -Wextra>
-    $<$<C_COMPILER_ID:MSVC>:      /W4>
+    $<$<C_COMPILER_ID:GNU,Clang>:-Wall -Wextra>
+    $<$<C_COMPILER_ID:MSVC>:/W4>
 )
+
+# ── Release optimization ─────────────────────────────────────────
+# -O3 / /O2: full optimization. Fast-math lets the compiler reorder float ops
+# (we never rely on NaN/Inf or exact IEEE ordering in the sim).
+target_compile_options(${PROJECT_NAME} PRIVATE
+    $<$<AND:$<C_COMPILER_ID:GNU,Clang>,$<CONFIG:Release>>:-O3 -ffast-math>
+    $<$<AND:$<C_COMPILER_ID:MSVC>,$<CONFIG:Release>>:/O2 /fp:fast>
+)
+if(EVO_NATIVE AND CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(${PROJECT_NAME} PRIVATE $<$<CONFIG:Release>:-march=native>)
+endif()
+
+# Link-time optimization (see GLOSSARY.md → LTO)
+include(CheckIPOSupported)
+check_ipo_supported(RESULT EVO_IPO_OK OUTPUT EVO_IPO_MSG)
+if(EVO_IPO_OK)
+    set_property(TARGET ${PROJECT_NAME} PROPERTY INTERPROCEDURAL_OPTIMIZATION_RELEASE ON)
+endif()
+
+# ── OpenMP ────────────────────────────────────────────────────────
+if(EVO_OPENMP)
+    find_package(OpenMP)
+    if(OpenMP_C_FOUND)
+        target_link_libraries(${PROJECT_NAME} PRIVATE OpenMP::OpenMP_C)
+    else()
+        message(WARNING "OpenMP not found: sense phase will run single-threaded")
+    endif()
+endif()

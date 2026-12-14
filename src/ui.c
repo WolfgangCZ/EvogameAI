@@ -2,233 +2,149 @@
 #include "raygui.h"
 
 #include "ui.h"
-#include "simulation.h"
-#include "settings.h"
 #include "config.h"
 #include "history.h"
 
-#include <string.h>
-
 /* ── Internal chart helper ───────────────────────────────────── */
 
-/* Draw a line chart from a float ring buffer.
-   data  : ring buffer array of length HISTORY_LEN
-   count : number of valid samples
-   head  : index of the NEXT write position (oldest sample at head when full)
-   minV/maxV: value range for vertical scaling
-   lineColor: color of the polyline
-   label : short text shown in top-left corner of chart */
-static void DrawLineChart(int x, int y, int w, int h,
-                           const float *data, int count, int head,
-                           float minV, float maxV,
-                           Color lineColor, const char *label)
-{
-    /* Dark background */
+/* Line chart of a ring buffer, auto-scaled to [0, max(data)]. */
+static void DrawLineChart(int x, int y, int w, int h, const float *data,
+                          int count, int head, Color lineColor, const char *label) {
     DrawRectangle(x, y, w, h, (Color){ 10, 10, 20, 240 });
-    /* Border */
     DrawRectangleLines(x, y, w, h, (Color){ 60, 60, 80, 200 });
-    /* Label */
-    DrawText(label, x + 3, y + 2, 10, (Color){ 160, 160, 180, 255 });
+    if (count < 2) {
+        DrawText(label, x + 3, y + 2, 10, (Color){ 160, 160, 180, 255 });
+        return;
+    }
 
-    if (count < 2) return;
-
-    float range = maxV - minV;
-    if (range < 0.0001f) range = 0.0001f;
-
-    int   samples  = (count < HISTORY_LEN) ? count : HISTORY_LEN;
-    /* oldest sample index in the ring */
-    int   startIdx = (count < HISTORY_LEN) ? 0 : head;
+    int start = (count < HISTORY_LEN) ? 0 : head;   /* oldest sample */
+    float maxV = 0.0f;
+    for (int i = 0; i < count; i++) {
+        float v = data[(start + i) % HISTORY_LEN];
+        if (v > maxV) maxV = v;
+    }
+    if (maxV < 1e-4f) maxV = 1e-4f;
 
     float prevX = 0.0f, prevY = 0.0f;
-
-    for (int i = 0; i < samples; i++) {
-        int   idx   = (startIdx + i) % HISTORY_LEN;
-        float val   = data[idx];
-        float normX = (float)i / (float)(HISTORY_LEN - 1);
-        float normY = (val - minV) / range;
-        if (normY < 0.0f) normY = 0.0f;
-        if (normY > 1.0f) normY = 1.0f;
-
-        float px = (float)x + normX * (float)(w - 1);
-        float py = (float)(y + h - 1) - normY * (float)(h - 3);
-
-        if (i > 0) {
-            DrawLine((int)prevX, (int)prevY, (int)px, (int)py, lineColor);
-        }
+    for (int i = 0; i < count; i++) {
+        float v  = data[(start + i) % HISTORY_LEN];
+        float px = (float)x + (float)i / (float)(HISTORY_LEN - 1) * (float)(w - 1);
+        float py = (float)(y + h - 1) - (v / maxV) * (float)(h - 14);
+        if (i > 0) DrawLine((int)prevX, (int)prevY, (int)px, (int)py, lineColor);
         prevX = px;
         prevY = py;
     }
+    DrawText(TextFormat("%s  (max %.4g)", label, maxV), x + 3, y + 2, 10,
+             (Color){ 160, 160, 180, 255 });
 }
 
-/* Overload for integer ring buffers — converts to float on-the-fly */
-static void DrawLineChartInt(int x, int y, int w, int h,
-                              const int *data, int count, int head,
-                              float minV, float maxV,
-                              Color lineColor, const char *label)
-{
-    /* Dark background */
-    DrawRectangle(x, y, w, h, (Color){ 10, 10, 20, 240 });
-    /* Border */
-    DrawRectangleLines(x, y, w, h, (Color){ 60, 60, 80, 200 });
-    /* Label */
-    DrawText(label, x + 3, y + 2, 10, (Color){ 160, 160, 180, 255 });
-
-    if (count < 2) return;
-
-    float range = maxV - minV;
-    if (range < 0.0001f) range = 0.0001f;
-
-    int samples  = (count < HISTORY_LEN) ? count : HISTORY_LEN;
-    int startIdx = (count < HISTORY_LEN) ? 0 : head;
-
-    float prevX = 0.0f, prevY = 0.0f;
-
-    for (int i = 0; i < samples; i++) {
-        int   idx   = (startIdx + i) % HISTORY_LEN;
-        float val   = (float)data[idx];
-        float normX = (float)i / (float)(HISTORY_LEN - 1);
-        float normY = (val - minV) / range;
-        if (normY < 0.0f) normY = 0.0f;
-        if (normY > 1.0f) normY = 1.0f;
-
-        float px = (float)x + normX * (float)(w - 1);
-        float py = (float)(y + h - 1) - normY * (float)(h - 3);
-
-        if (i > 0) {
-            DrawLine((int)prevX, (int)prevY, (int)px, (int)py, lineColor);
-        }
-        prevX = px;
-        prevY = py;
-    }
+/* Labeled slider bar returning the new value. */
+static float Slider(int px, int py, int panelW, const char *name, const char *valueText,
+                    float value, float minV, float maxV) {
+    GuiSliderBar((Rectangle){ (float)(px + 56), (float)py, (float)(panelW - 122), 16.0f },
+                 name, valueText, &value, minV, maxV);
+    return value;
 }
 
 /* ── Public API ──────────────────────────────────────────────── */
 
-void UIDraw(const Simulation *s, SimSettings *settings) {
-    const int panelX = GetScreenWidth() - UI_PANEL_WIDTH;
-    const int panelW = UI_PANEL_WIDTH;
+void UIDraw(const Simulation *s, SimSettings *st, const PerfStats *perf) {
+    const int panelX  = GetScreenWidth() - UI_PANEL_WIDTH;
+    const int panelW  = UI_PANEL_WIDTH;
     const int screenH = GetScreenHeight();
+    const int lineH   = 16;
+    const int gap     = 6;
+    const Color text  = LIGHTGRAY;
 
-    /* Panel background */
     DrawRectangle(panelX, 0, panelW, screenH, (Color){ 20, 20, 30, 255 });
     DrawLine(panelX, 0, panelX, screenH, (Color){ 60, 60, 80, 255 });
 
     int px = panelX + 8;
-    int py = 10;
-    const int lineH  = 18;
-    const int gap    = 8;
+    int py = 8;
 
-    /* ── Title ───────────────────────────────────────────────── */
     DrawText("EVO SIM", px, py, 16, (Color){ 180, 220, 180, 255 });
     py += 22;
 
     /* ── Stats ───────────────────────────────────────────────── */
-    DrawText(TextFormat("Tick: %d",  s->world.tick),               px, py, 12, LIGHTGRAY); py += lineH;
-    DrawText(TextFormat("Pop:  %d",  SimulationAliveCount(s)),     px, py, 12, LIGHTGRAY); py += lineH;
-    DrawText(TextFormat("Food: %d",  WorldFoodCount(&s->world)),   px, py, 12, LIGHTGRAY); py += lineH;
-    DrawText(TextFormat("Born: %d",  s->totalBirths),              px, py, 12, (Color){ 100, 210, 255, 255 }); py += lineH;
-    DrawText(TextFormat("Dead: %d",  s->totalDeaths),              px, py, 12, (Color){ 220, 100, 100, 255 }); py += lineH;
+    DrawText(TextFormat("Tick: %lld   FPS: %d", s->tick, GetFPS()), px, py, 12, text); py += lineH;
+    DrawText(TextFormat("Pop:  %d / %d", s->count, s->capacity), px, py, 12, text); py += lineH;
+    DrawText(TextFormat("Food: %d / %d", s->world.count, s->world.target), px, py, 12, text); py += lineH;
+    DrawText(TextFormat("Born: %lld   Dead: %lld", s->totalBirths, s->totalDeaths),
+             px, py, 12, (Color){ 100, 210, 255, 255 }); py += lineH;
+
+    /* ── Performance ─────────────────────────────────────────── */
+    py += 2;
+    DrawText(TextFormat("Sim: %.3f ms/tick  %.0f ticks/s", perf->msPerTick, perf->ticksPerSec),
+             px, py, 12, (Color){ 255, 220, 120, 255 }); py += lineH;
+    DrawText(TextFormat("Render: %.2f ms/frame", perf->renderMs),
+             px, py, 12, (Color){ 255, 220, 120, 255 }); py += lineH;
+    for (int p = 0; p < PHASE_COUNT; p += 2) {
+        DrawText(TextFormat("%-7s %.3f   %-7s %.3f",
+                            SimPhaseName((SimPhase)p), perf->phaseMs[p],
+                            SimPhaseName((SimPhase)(p + 1)), perf->phaseMs[p + 1]),
+                 px, py, 10, (Color){ 180, 170, 130, 255 });
+        py += 13;
+    }
 
     py += gap;
     DrawLine(panelX, py, panelX + panelW, py, (Color){ 60, 60, 80, 180 });
     py += gap + 2;
 
     /* ── Controls ────────────────────────────────────────────── */
-
-    /* Pause / Resume button */
-    if (GuiButton((Rectangle){ (float)px, (float)py, (float)(panelW - 16), 24.0f },
-                  settings->paused ? "RESUME" : "PAUSE")) {
-        settings->paused = !settings->paused;
+    if (GuiButton((Rectangle){ (float)px, (float)py, (float)(panelW - 16), 22.0f },
+                  st->paused ? "RESUME [SPACE]" : "PAUSE [SPACE]")) {
+        st->paused = !st->paused;
     }
-    py += 30;
+    py += 28;
 
-    /* Speed multiplier slider (1..20, integer steps) */
-    float speedF = (float)settings->speedMult;
-    GuiSliderBar((Rectangle){ (float)(px + 50), (float)py, (float)(panelW - 116), 16.0f },
-                 "Speed",
-                 TextFormat("x%d", settings->speedMult),
-                 &speedF, 1.0f, 20.0f);
-    settings->speedMult = (int)(speedF + 0.5f);
-    if (settings->speedMult < 1)  settings->speedMult = 1;
-    if (settings->speedMult > 20) settings->speedMult = 20;
-    py += 26;
+    GuiCheckBox((Rectangle){ (float)px, (float)py, 14, 14 }, "Turbo [T]", &st->turbo);
+    GuiCheckBox((Rectangle){ (float)(px + 95), (float)py, 14, 14 }, "Render [R]", &st->renderWorld);
+    GuiCheckBox((Rectangle){ (float)(px + 195), (float)py, 14, 14 }, "Vision [V]", &st->showVision);
+    py += 22;
 
-    /* Food max cap slider (100..8000) */
-    float foodF = (float)settings->foodTarget;
-    GuiSliderBar((Rectangle){ (float)(px + 50), (float)py, (float)(panelW - 116), 16.0f },
-                 "FoodMax",
-                 TextFormat("%d", settings->foodTarget),
-                 &foodF, 100.0f, 8000.0f);
-    settings->foodTarget = (int)(foodF + 0.5f);
-    if (settings->foodTarget < 100)  settings->foodTarget = 100;
-    if (settings->foodTarget > 8000) settings->foodTarget = 8000;
-    py += 26;
+    float steps = Slider(px, py, panelW, "Steps", TextFormat("x%d", st->stepsPerFrame),
+                         (float)st->stepsPerFrame, 1.0f, (float)SETTINGS_MAX_STEPS);
+    st->stepsPerFrame = (int)(steps + 0.5f);
+    if (st->stepsPerFrame < 1) st->stepsPerFrame = 1;
+    py += 22;
 
-    /* Food spawn rate slider (0.5..20.0 items/sec) */
-    GuiSliderBar((Rectangle){ (float)(px + 50), (float)py, (float)(panelW - 116), 16.0f },
-                 "FoodRate",
-                 TextFormat("%.1f/s", settings->foodSpawnRate),
-                 &settings->foodSpawnRate, 0.5f, 100.0f);
-    if (settings->foodSpawnRate < 0.5f)  settings->foodSpawnRate = 0.5f;
-    if (settings->foodSpawnRate > 100.0f) settings->foodSpawnRate = 100.0f;
-    py += 26;
+    float foodMax = Slider(px, py, panelW, "FoodMax", TextFormat("%d", st->foodTarget),
+                           (float)st->foodTarget, 0.0f, (float)s->world.capacity);
+    st->foodTarget = (int)(foodMax + 0.5f);
+    py += 22;
 
-    /* Mutation rate multiplier (0.1..5.0) */
-    GuiSliderBar((Rectangle){ (float)(px + 50), (float)py, (float)(panelW - 116), 16.0f },
-                 "Mut",
-                 TextFormat("%.1fx", settings->mutRateMult),
-                 &settings->mutRateMult, 0.1f, 5.0f);
-    if (settings->mutRateMult < 0.1f) settings->mutRateMult = 0.1f;
-    if (settings->mutRateMult > 5.0f) settings->mutRateMult = 5.0f;
-    py += 26;
+    st->foodSpawnRate = Slider(px, py, panelW, "FoodRate", TextFormat("%.1f/s", st->foodSpawnRate),
+                               st->foodSpawnRate, 0.0f, 2000.0f);
+    py += 22;
 
-    /* Min population floor slider (0..500) */
-    float minPopF = (float)settings->minPopulation;
-    GuiSliderBar((Rectangle){ (float)(px + 50), (float)py, (float)(panelW - 116), 16.0f },
-                 "MinPop",
-                 TextFormat("%d", settings->minPopulation),
-                 &minPopF, 0.0f, 500.0f);
-    settings->minPopulation = (int)(minPopF + 0.5f);
-    if (settings->minPopulation < 0)   settings->minPopulation = 0;
-    if (settings->minPopulation > 500) settings->minPopulation = 500;
-    py += 26;
+    st->mutRateMult = Slider(px, py, panelW, "Mut", TextFormat("%.1fx", st->mutRateMult),
+                             st->mutRateMult, 0.1f, 5.0f);
+    py += 22;
+
+    float popMax = (float)(s->capacity < 20000 ? s->capacity : 20000);
+    float minPop = Slider(px, py, panelW, "MinPop", TextFormat("%d", st->minPopulation),
+                          (float)st->minPopulation, 0.0f, popMax);
+    st->minPopulation = (int)(minPop + 0.5f);
+    py += 22;
 
     py += gap;
     DrawLine(panelX, py, panelX + panelW, py, (Color){ 60, 60, 80, 180 });
     py += gap + 2;
 
-    /* ── Charts ──────────────────────────────────────────────── */
+    /* ── Charts (auto-scaled) ────────────────────────────────── */
     const int chartW = panelW - 16;
-    const int chartH = 60;
-
+    const int chartH = 56;
     const History *h = &s->history;
 
-    DrawLineChartInt(
-        px, py, chartW, chartH,
-        h->population, h->count, h->head,
-        0.0f, (float)MAX_CREATURES,
-        (Color){ 100, 210, 100, 255 }, "Population");
-    py += chartH + 6;
-
-    DrawLineChart(
-        px, py, chartW, chartH,
-        h->avgSpeed, h->count, h->head,
-        0.0f, 400.0f,
-        (Color){ 100, 180, 255, 255 }, "Avg Speed");
-    py += chartH + 6;
-
-    DrawLineChart(
-        px, py, chartW, chartH,
-        h->avgMetabolism, h->count, h->head,
-        0.0f, 10.0f,
-        (Color){ 255, 160, 80, 255 }, "Avg Metabolism");
-    py += chartH + 6;
-
-    DrawLineChartInt(
-        px, py, chartW, chartH,
-        h->food, h->count, h->head,
-        0.0f, 8000.0f,
-        (Color){ 80, 200, 80, 255 }, "Food");
-
-    (void)py;  /* suppress unused-variable warning */
+    DrawLineChart(px, py, chartW, chartH, h->population, h->count, h->head,
+                  (Color){ 100, 210, 100, 255 }, "Population");
+    py += chartH + 4;
+    DrawLineChart(px, py, chartW, chartH, h->food, h->count, h->head,
+                  (Color){ 80, 200, 80, 255 }, "Food");
+    py += chartH + 4;
+    DrawLineChart(px, py, chartW, chartH, h->avgSpeed, h->count, h->head,
+                  (Color){ 100, 180, 255, 255 }, "Avg Speed");
+    py += chartH + 4;
+    DrawLineChart(px, py, chartW, chartH, h->avgMetabolism, h->count, h->head,
+                  (Color){ 255, 160, 80, 255 }, "Avg Metabolism");
 }

@@ -1,7 +1,8 @@
 #pragma once
 
+#include <stdint.h>
 #include "config.h"
-#include <stdbool.h>
+#include "rng.h"
 
 /* ── Activation function enum ────────────────────────────────── */
 typedef enum {
@@ -16,55 +17,38 @@ typedef enum {
     ACT_COUNT
 } ActivationFunc;
 
-/* ── Connection between two nodes in the neural network ──────── */
+/* ── Connection between two nodes (global node indices) ──────── */
 typedef struct {
-    int   from;    /* source node index (global: 0..NN_NODE_COUNT-1) */
-    int   to;      /* destination node index */
-    float weight;  /* connection weight [-4, 4] */
+    uint8_t from;    /* source node: input or hidden */
+    uint8_t to;      /* destination node: hidden or output */
+    float   weight;  /* [-4, 4] */
 } NNConn;
 
 /* ── Genome — physical traits + dynamic NN topology ─────────── */
+/* Node ordering invariant: inputs have rank 0, outputs rank 1, each hidden
+   node has a rank in (0,1). Every connection goes from lower to higher rank,
+   so the network is always acyclic and evaluable in rank order. */
 typedef struct {
-    /* Physical traits (stored directly, not as gene indices) */
-    float          size;         /* body radius px [3, 12] */
-    float          speed;        /* max speed px/s [20, 120] */
-    float          vision;       /* detection radius px [40, 200] */
-    float          visionAngle;  /* half-angle of FOV cone radians [0.01, PI] */
-    float          metabolism;   /* base energy drain per second [1, 8] */
-    float          lifespan;     /* max age in seconds [60, 600] */
-    float          mutationRate; /* per-trait mutation probability [0.005, 0.5] */
+    float   size;         /* body radius px */
+    float   speed;        /* max speed px/s */
+    float   vision;       /* detection radius px */
+    float   visionAngle;  /* half-angle of FOV cone, radians */
+    float   metabolism;   /* base energy drain per second */
+    float   lifespan;     /* max age in seconds */
+    float   mutationRate; /* per-trait mutation probability */
 
-    /* Network topology */
-    int            hiddenCount;                 /* 0..NN_HIDDEN_MAX active hidden nodes */
-    ActivationFunc hiddenAct[NN_HIDDEN_MAX];   /* activation per hidden slot */
-    int            connCount;                   /* 0..NN_CONN_MAX active connections */
-    NNConn         conns[NN_CONN_MAX];          /* connection list */
+    int     hiddenCount;                  /* active hidden nodes 0..NN_HIDDEN_MAX */
+    uint8_t hiddenAct[NN_HIDDEN_MAX];     /* ActivationFunc per hidden slot */
+    float   hiddenRank[NN_HIDDEN_MAX];    /* topological rank per hidden slot */
+    int     connCount;                    /* active connections 0..NN_CONN_MAX */
+    NNConn  conns[NN_CONN_MAX];
 } Genome;
 
-/* Initialize genome with random traits and sparse input→output connections (hiddenCount=0) */
-void GenomeRandom(Genome *g);
+/* Random traits and sparse input→output connections (no hidden nodes). */
+void GenomeRandom(Genome *g, Rng *rng);
 
-/* Create offspring genome from parent a with mutation applied.
-   b is accepted for API compatibility but ignored (asexual reproduction). */
-void GenomeCrossover(const Genome *a, const Genome *b, Genome *child, float mutationRate);
+/* Copy parent into child and apply mutation with the given rate (asexual). */
+void GenomeMutate(const Genome *parent, Genome *child, float mutationRate, Rng *rng);
 
-/* Evaluate neural network given inputs; fills hidden_out and outputs arrays.
-   hidden_out must be NN_HIDDEN_MAX elements; only [0..hiddenCount-1] are written. */
-void GenomeEvalNN(const Genome *g, const float inputs[NN_INPUTS],
-                  float hidden_out[NN_HIDDEN_MAX], float outputs[NN_OUTPUTS]);
-
-/* Return human-readable name string for an activation function */
+/* Human-readable activation name. */
 const char *ActivationFuncName(ActivationFunc f);
-
-/* ── Genome serialization ────────────────────────────────────── */
-
-/* Maximum hex string length (null-terminated) for a fully packed genome */
-#define GENOME_HEX_MAX  580
-
-/* Encode genome to an uppercase hex string.
-   buf must be at least GENOME_HEX_MAX bytes. */
-void GenomeEncode(const Genome *g, char *buf, int bufSize);
-
-/* Decode a hex string produced by GenomeEncode back into a genome.
-   Returns true on success, false if the string is malformed. */
-bool GenomeDecode(const char *hex, Genome *g);

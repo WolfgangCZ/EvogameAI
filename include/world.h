@@ -1,45 +1,35 @@
 #pragma once
 
-#include "raylib.h"
+#include <stdbool.h>
+#include <stdint.h>
 #include "config.h"
+#include "grid.h"
+#include "rng.h"
 
-/* A single plant-food item in the world */
+/* Food field. Live food is stored compactly in [0, count); eaten items are
+   flagged during a tick and removed by WorldCompactFood (swap-remove). */
 typedef struct {
-    Vector2 position;
-    float   nutrition;
-    bool    eaten;
-} Food;
-
-/* Global environment state */
-typedef struct {
-    int   width;
-    int   height;
-    Food  plants[MAX_FOOD];
-    float foodSpawnTimer;
-    int   tick;
-    int   foodTarget;    /* runtime-adjustable food cap */
-    float foodSpawnRate; /* runtime-adjustable spawn rate (items/sec) */
-
-    /* Spatial hash grid — maintained incrementally on spawn/eat.
-       Linked-list buckets: head[cell] = first food index, -1 = empty. */
-    int  foodGridHead[GRID_CELL_COUNT]; /* per-cell list head (-1 = empty)  */
-    int  foodGridNext[MAX_FOOD];        /* next food in same cell (-1 = end) */
-    int  foodGridCell[MAX_FOOD];        /* which cell food[i] belongs to     */
-    int  foodCount;                     /* cached count of uneaten food      */
+    int      capacity;    /* max food items (allocation size) */
+    int      count;       /* live food items */
+    int      target;      /* runtime cap: spawn until count reaches this */
+    float    spawnRate;   /* items per second */
+    float    spawnTimer;
+    float   *x, *y;       /* food positions */
+    uint8_t *eaten;       /* eaten flag this tick */
+    Grid     grid;        /* spatial index, rebuilt each tick */
 } World;
 
-/* Initialize world and populate up to FOOD_TARGET food items */
-void WorldInit(World *w);
+/* Allocate food storage and seed `initialFood` items. Returns false on OOM. */
+bool WorldCreate(World *w, int capacity, int initialFood, Rng *rng);
 
-/* Advance world: top up food to w->foodTarget, increment tick */
-void WorldUpdate(World *w, float dt);
+/* Free all storage. Safe on a zeroed World. */
+void WorldDestroy(World *w);
 
-/* Return cached count of currently active (uneaten) food items — O(1) */
-int WorldFoodCount(const World *w);
+/* Rate-limited food spawn for one tick of length dt, up to w->target. */
+void WorldSpawnFood(World *w, float dt, Rng *rng);
 
-/* Remove a food item from the spatial grid (call before marking eaten).
-   Also decrements w->foodCount. */
-void WorldFoodGridRemove(World *w, int foodIdx);
+/* Rebuild the food spatial grid from current positions. */
+void WorldBuildGrid(World *w);
 
-/* Draw world background and all food items */
-void WorldDraw(const World *w);
+/* Remove all food flagged as eaten. */
+void WorldCompactFood(World *w);

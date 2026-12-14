@@ -1,6 +1,7 @@
-# ── Config ───────────────────────────────────────────────────────
+# Thin wrapper around CMake.
 BUILD_DIR = build
 CONFIG    = Release
+N        ?= 3000
 
 ifdef DEBUG
   CONFIG = Debug
@@ -8,23 +9,23 @@ endif
 
 TARGET = $(BUILD_DIR)/$(CONFIG)/evo_sim.exe
 
-# ── Targets ───────────────────────────────────────────────────────
-.PHONY: all run clean reconfigure
+.PHONY: all run bench clean reconfigure
 
 all: $(TARGET)
 
-# Configure only if CMakeCache.txt doesn't exist yet
 $(BUILD_DIR)/CMakeCache.txt:
 	cmake -B $(BUILD_DIR)
 
-# Build via CMake (re-runs automatically if sources changed)
-$(TARGET): $(BUILD_DIR)/CMakeCache.txt $(wildcard src/*.c include/*.h)
+$(TARGET): $(BUILD_DIR)/CMakeCache.txt $(wildcard src/*.c include/*.h) CMakeLists.txt
 	cmake --build $(BUILD_DIR) --config $(CONFIG)
 
 run: all
 	./$(TARGET)
 
-# Force a clean CMake reconfigure (e.g. after adding files)
+# Headless benchmark, e.g. `make bench N=50000`
+bench: all
+	./$(TARGET) --bench $(N)
+
 reconfigure:
 	rm -rf $(BUILD_DIR)
 	cmake -B $(BUILD_DIR)
