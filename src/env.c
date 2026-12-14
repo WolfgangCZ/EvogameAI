@@ -300,7 +300,6 @@ void EnvReact(Env *e, uint32_t tick) {
     }
 
     /* Serial reduction in fixed row order: deterministic */
-    int64_t sum = 0;
     for (int f = 0; f < FIELD_COUNT; f++) e->total[f] = 0;
     e->energyIn = e->energyOut = 0;
     for (int yy = 0; yy < FIELD_H; yy++) {
@@ -309,6 +308,4 @@ void EnvReact(Env *e, uint32_t tick) {
         e->energyIn  += rs[FIELD_COUNT];
         e->energyOut += rs[FIELD_COUNT + 1];
     }
-    for (int f = 0; f < FIELD_COUNT; f++) sum += e->total[f];
-    e->matterError = sum - e->initialMatter;
 }

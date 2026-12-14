@@ -7,6 +7,7 @@ typedef struct {
     int      ticks;     /* measured ticks */
     int      warmup;    /* unmeasured ticks before measuring */
     int      threads;   /* 0 = OpenMP default */
+    int      chainCap;  /* chain capacity */
     uint64_t seed;
 } BenchArgs;
 

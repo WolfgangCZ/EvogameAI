@@ -92,6 +92,9 @@ Every simulation tick advances time by the same `FIXED_DT` (1/60 s), whatever th
 ### Hydrothermal vent
 A crack in the sea floor releasing hot, mineral-rich water. Alkaline vents are a leading candidate for the origin of life: they supply continuous chemical energy, produce simple organic molecules (including fatty acids, which can form membranes), and have tiny mineral pores that act as natural compartments.
 
+### Hydrolysis
+Water breaking a chemical bond. RNA chains in water slowly fall apart this way: each bond has a small chance per second to break, so long chains break sooner. In the sim this is the chain "Break" rate, plus extra breakage from UV light near the surface.
+
 ### LOD — Level of Detail
 Draw cheaper versions of objects when they're small on screen. Zoomed out, a creature is a 2-pixel square (one quad); zoomed in, it's a full circle with an outline and heading line, and the vision cone appears only when zoomed in further.
 

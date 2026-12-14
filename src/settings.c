@@ -11,4 +11,5 @@ void SimSettingsDefault(SimSettings *s) {
     s->renderWorld   = true;
     s->showCurrents  = false;
     s->viewMode      = VIEW_COMPOSITE;
+    s->uiTab         = 1;
 }

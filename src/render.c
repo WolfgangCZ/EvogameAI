@@ -33,7 +33,9 @@ static inline float Norm(int32_t a, float invMax) {
 }
 
 /* Fill the pixel buffer for the current view mode. Parallel over rows. */
-static void FillPixels(Renderer *r, const Env *e, int mode) {
+static void FillPixels(Renderer *r, const Simulation *s, int mode) {
+    const Env *e = &s->env;
+    const ChainSys *cs = &s->chains;
     float inv[FIELD_COUNT];
     for (int f = 0; f < FIELD_COUNT; f++) inv[f] = 1.0f / fmaxf(r->fieldMax[f], 1.0f);
 
@@ -51,6 +53,7 @@ static void FillPixels(Renderer *r, const Env *e, int mode) {
             if (l > mx[FIELD_L]) mx[FIELD_L] = l;
 
             float lt = e->light[c], vt = e->vent[c];
+            int   cs0 = cs->cellStart[c], ncs = cs->cellStart[c + 1] - cs0;
             Color px;
             switch (mode) {
             case VIEW_NUTRIENT: { float t = Norm(n, inv[FIELD_N]); px = (Color){ U8(200 * t), U8(150 * t), U8(100 * t), 255 }; } break;
@@ -63,12 +66,36 @@ static void FillPixels(Renderer *r, const Env *e, int mode) {
                 float sp = sqrtf(u * u + v * v);
                 px = (Color){ U8(255 * vt), U8(180 * sp), U8(255 * sqrtf(lt)), 255 };
             } break;
+            case VIEW_CHAINS: {
+                /* Dim backdrop; chain count → brightness, abilities → hue */
+                float sl = sqrtf(lt);
+                float R = 4 + 14 * sl, G = 8 + 30 * sl, B = 18 + 45 * sl;
+                if (ncs > 0) {
+                    int rep = 0, syn = 0, stab = 0;
+                    for (int k = cs0; k < cs0 + ncs; k++) {
+                        uint8_t ab = cs->a.abil[k];
+                        rep  += ABIL_Q(ab, ABIL_REPLICASE)  != 0;
+                        syn  += ABIL_Q(ab, ABIL_SYNTHASE)   != 0;
+                        stab += ABIL_Q(ab, ABIL_STABILIZER) != 0;
+                    }
+                    float t = fminf(sqrtf((float)ncs / 6.0f), 1.0f);
+                    R += 150 * t; G += 150 * t; B += 150 * t;           /* plain chains: grey-white */
+                    float invN = 1.0f / (float)ncs;
+                    R += 255 * fminf(rep * invN * 2.0f, 1.0f);           /* replicase: red */
+                    G -= 120 * fminf(rep * invN * 2.0f, 1.0f);
+                    R += 200 * syn * invN; G += 180 * syn * invN;         /* synthase: yellow */
+                    B += 255 * stab * invN;                              /* stabilizer: blue */
+                }
+                px = (Color){ U8(R), U8(G), U8(B), 255 };
+            } break;
             default: {  /* composite */
                 float tn = Norm(n, inv[FIELD_N]), tm = Norm(m, inv[FIELD_M]), tl = Norm(l, inv[FIELD_L]);
                 float sl = sqrtf(lt);
                 float R = 6  + 20 * sl + 45 * tn + 40  * tm + 230 * tl + 200 * vt;
                 float G = 12 + 55 * sl + 35 * tn + 210 * tm + 190 * tl + 60  * vt;
                 float B = 28 + 80 * sl + 25 * tn + 70  * tm + 30  * tl + 20  * vt;
+                float tc = fminf(sqrtf((float)ncs / 8.0f), 1.0f) * 90.0f;   /* chains: faint white */
+                R += tc; G += tc; B += tc;
                 px = (Color){ U8(R), U8(G), U8(B), 255 };
             } break;
             }
@@ -107,7 +134,7 @@ static void DrawCurrents(const Env *e, float strength) {
 void RenderWorld(Renderer *r, const Simulation *s, const SimSettings *st, Camera2D cam,
                  int vpW, int vpH) {
     (void)vpW; (void)vpH; (void)cam;
-    FillPixels(r, &s->env, st->viewMode);
+    FillPixels(r, s, st->viewMode);
     UpdateTexture(r->tex, r->pixels);
 
     Rectangle src = { 0, 0, (float)FIELD_W, (float)FIELD_H };

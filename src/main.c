@@ -24,7 +24,8 @@ static void PrintUsage(void) {
            "  --threads N   worker threads (default: all cores)\n"
            "  --bench       headless benchmark, then exit\n"
            "  --ticks N     benchmark ticks (default 1000)\n"
-           "  --warmup N    benchmark warmup ticks (default 600)\n");
+           "  --warmup N    benchmark warmup ticks (default 600)\n"
+           "  --chains N    chain capacity (default %d)\n", DEFAULT_CHAIN_CAP);
 }
 
 /* Parse "--name value" integer argument; returns 1 if consumed. */
@@ -36,7 +37,7 @@ static int ArgInt(int argc, char **argv, int *i, const char *name, long long *ou
 }
 
 int main(int argc, char **argv) {
-    BenchArgs bench = { 1000, 600, 0, 42 };
+    BenchArgs bench = { 1000, 600, 0, DEFAULT_CHAIN_CAP, 42 };
     bool runBench = false;
     long long v;
 
@@ -46,6 +47,7 @@ int main(int argc, char **argv) {
         else if (ArgInt(argc, argv, &i, "--threads", &v))  bench.threads = (int)v;
         else if (ArgInt(argc, argv, &i, "--ticks", &v))    bench.ticks = (int)v;
         else if (ArgInt(argc, argv, &i, "--warmup", &v))   bench.warmup = (int)v;
+        else if (ArgInt(argc, argv, &i, "--chains", &v))   bench.chainCap = (int)v;
         else { PrintUsage(); return strcmp(argv[i], "--help") == 0 ? 0 : 2; }
     }
     if (runBench) return BenchRun(&bench);
@@ -54,7 +56,8 @@ int main(int argc, char **argv) {
     if (bench.threads > 0) omp_set_num_threads(bench.threads);
 #endif
 
-    Simulation *sim = SimCreate(bench.seed);
+    if (bench.chainCap < 1) { PrintUsage(); return 2; }
+    Simulation *sim = SimCreate(bench.seed, bench.chainCap);
     if (!sim) { fprintf(stderr, "Out of memory\n"); return 1; }
 
     SetConfigFlags(FLAG_WINDOW_RESIZABLE);
@@ -166,7 +169,7 @@ int main(int argc, char **argv) {
                 } else {
                     DrawText("Rendering off  [R]", vpW / 2 - 90, vpH / 2 - 10, 20, GRAY);
                 }
-                DrawText("1-5 view  C currents  T turbo  R render  wheel zoom  right-drag pan",
+                DrawText("1-6 view  C currents  T turbo  R render  wheel zoom  right-drag pan",
                          8, vpH - 18, 10, (Color){ 150, 160, 170, 200 });
             EndScissorMode();
 

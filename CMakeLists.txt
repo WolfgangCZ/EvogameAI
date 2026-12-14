@@ -33,6 +33,7 @@ FetchContent_MakeAvailable(raygui)
 set(SOURCES
     src/main.c
     src/bench.c
+    src/chain.c
     src/env.c
     src/history.c
     src/render.c

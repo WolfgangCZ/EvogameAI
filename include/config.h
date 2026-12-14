@@ -27,5 +27,8 @@
 #define ENV_PLUME_WIDTH       18.0f    /* plume half-width, cells */
 #define ENV_MAX_OUTFLOW        0.45f   /* max fraction of a cell leaving per tick */
 
+/* ── Chains ──────────────────────────────────────────────────── */
+#define DEFAULT_CHAIN_CAP  2000000     /* override with --chains N */
+
 /* ── Simulation ──────────────────────────────────────────────── */
 #define FIXED_DT  (1.0f / 60.0f)       /* every tick advances exactly this */

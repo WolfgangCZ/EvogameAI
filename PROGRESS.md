@@ -156,7 +156,28 @@ User manual test (2026-12-14): window runs, views and currents work.
 - Currents and maps are static; changing the light depth or vent layout needs a restart (`--seed`)
 - Transport is ~78% of the tick. Possible optimizations later: transport only every 2nd tick for slow fields, or fusing fields into one pass
 
-## Step 2 — Chains 🔲
+## Step 2 — Chains ⏳ awaiting user test
+- `chain.c`: SoA chains (position, 64-bit sequence of up to 32 letters A–D, length, cached ability bits), capacity `--chains N` (default 2M)
+- Motif registry: Replicase `ACDBBAC` (7), Synthase `DCCABD` (6), Stabilizer `BDADB` (5); exact match = full strength, one mismatch = half (D5); scanned once per sequence change with bit ops
+- Per tick: move (current + jiggle + sink) → counting sort by cell → per-cell react (parallel by rows, no races) → commit in cell order (deterministic)
+- React: spontaneous dimers (∝ M²), elongation (∝ M), breakage (∝ bonds, more in light, less with stabilizer), synthase M→L, replicase copies a random chain in its cell (prob ∝ 1/length; self-copy ×0.1 (D3)), per-letter mutation
+- Births are limited by a per-row budget so capacity is never exceeded; blocked births keep matter in the field
+- Matter check now covers fields + chain letters
+- UI: WORLD / CHAINS tabs, chain stats per ability, log-scale sliders, charts (chains, replicase count, copies of replicases vs others); view 6 = chain density colored by ability
+
+**Verification (Release, 20 threads)**
+| Run | Sim time | Chains | Avg len | Replicase exact / ~1 | ms/tick |
+|---|---|---|---|---|---|
+| break 0.005, copy 2 | 5 min | 105k | 3.5 | 1 / 12 | 1.34 |
+| break 0.005, copy 2 | 30 min | 1.52M | 3.0 | 1 / 52 | ~7.8 |
+| break 0.002, copy 5 (new defaults) | 30 min | 2.0M (cap) | 3.7 | 18 / 402 | ~12 |
+Matter conservation OK in all runs (worst error 0).
+
+**Findings / known limitations**
+- With the first rates, replicases break about as fast as they copy, so no takeoff. The new defaults (slower breakage, faster copying) let replicase chains grow 1 → 18 exact / 402 partial, but no explosive replicator lineage within 30 min yet
+- **Junk accumulation:** short chains (2–4 letters) live long and pile up to the 2M cap, locking ~22% of matter. Formation vs breakdown needs tuning (lower formation rate, faster decay of short chains)
+- `ch.sort` is serial: dominant chain cost at millions of chains (~5 ms at 2M). Parallel counting sort is the next optimization
+- Bench can't set chain parameters yet (experiments need the window or a code change); CLI/preset overrides are planned for step 2b
 ## Step 2b — GUI (extend raygui, pure C) 🔲
 - Tabs, scrollable/collapsible parameter groups, inspector for selected chain/vesicle, ability/population charts, parameter presets (save/load), seed tool
 ## Step 3 — Vesicles 🔲

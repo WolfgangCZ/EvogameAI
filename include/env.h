@@ -69,7 +69,6 @@ typedef struct {
     int64_t  initialMatter;
     int64_t  total[FIELD_COUNT];
     int64_t  energyIn, energyOut;  /* units activated / decayed in the last tick */
-    int64_t  matterError;          /* total - initialMatter; must stay 0 */
     int64_t *rowStats;             /* scratch [FIELD_H][FIELD_COUNT + 2] */
 } Env;
 
@@ -86,7 +85,7 @@ void EnvDestroy(Env *e);
 /* Diffusion + currents for every field. Exactly conserves matter. Parallel. */
 void EnvTransport(Env *e, uint32_t tick);
 
-/* Environmental reactions + statistics (totals, energy flow, matter check). Parallel. */
+/* Environmental reactions + statistics (field totals, energy flow). Parallel. */
 void EnvReact(Env *e, uint32_t tick);
 
 /* Short field name */

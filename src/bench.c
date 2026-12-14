@@ -18,7 +18,7 @@ int BenchRun(const BenchArgs *a) {
     int threads = 1;
 #endif
 
-    Simulation *s = SimCreate(a->seed);
+    Simulation *s = SimCreate(a->seed, a->chainCap);
     if (!s) { fprintf(stderr, "bench: out of memory\n"); return 1; }
 
     for (int t = 0; t < a->warmup; t++) SimStep(s);
@@ -28,7 +28,7 @@ int BenchRun(const BenchArgs *a) {
     double t0 = TimerNow();
     for (int t = 0; t < a->ticks; t++) {
         SimStep(s);
-        long long err = s->env.matterError < 0 ? -s->env.matterError : s->env.matterError;
+        long long err = s->matterError < 0 ? -s->matterError : s->matterError;
         if (err > worstError) worstError = err;
     }
     double total = TimerNow() - t0;
@@ -43,9 +43,18 @@ int BenchRun(const BenchArgs *a) {
         double ms = s->phaseSec[p] * 1000.0 / (double)s->phaseTicks;
         printf("  %-9s  %8.3f ms/tick  %5.1f%%\n", SimPhaseName((SimPhase)p), ms, 100.0 * ms / perTick);
     }
-    printf("  sim time %.0f s; matter N=%lld M=%lld L=%lld (total %lld)\n",
+    printf("  sim time %.0f s; matter N=%lld M=%lld L=%lld chains=%lld (total %lld)\n",
            s->tick * FIXED_DT, (long long)e->total[FIELD_N], (long long)e->total[FIELD_M],
-           (long long)e->total[FIELD_L], (long long)e->initialMatter);
+           (long long)e->total[FIELD_L], (long long)s->chains.letters, (long long)e->initialMatter);
+    const ChainSys *cs = &s->chains;
+    printf("  chains %d (cap %d), letters %lld, avg len %.2f\n", cs->count, cs->capacity,
+           (long long)cs->letters, cs->count ? (double)cs->letters / cs->count : 0.0);
+    for (int ab = 0; ab < ABIL_COUNT; ab++)
+        printf("    %-10s exact %d, partial %d\n", AbilityName((AbilityId)ab),
+               cs->withAbility[ab][1], cs->withAbility[ab][0]);
+    printf("  last tick: dimers %lld, breaks %lld, copies rep %lld / other %lld, dropped %lld\n",
+           (long long)cs->ev.dimers, (long long)cs->ev.breaks, (long long)cs->ev.copiesReplicase,
+           (long long)cs->ev.copiesOther, (long long)cs->ev.dropped);
     printf("  energy in %.0f/s, out %.0f/s (last tick)\n", e->energyIn / FIXED_DT, e->energyOut / FIXED_DT);
     printf("  matter conservation: %s (worst error %lld)\n", worstError == 0 ? "OK" : "VIOLATED", worstError);
 

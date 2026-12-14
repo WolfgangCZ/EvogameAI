@@ -9,6 +9,7 @@ typedef enum {
     VIEW_MONOMER,
     VIEW_LIPID,
     VIEW_ENVIRONMENT,     /* light, vents, current speed */
+    VIEW_CHAINS,          /* chain density colored by ability */
     VIEW_COUNT
 } ViewMode;
 
@@ -20,6 +21,7 @@ typedef struct {
     bool renderWorld;     /* draw the world (off = max sim throughput) */
     bool showCurrents;    /* draw current arrows */
     int  viewMode;        /* ViewMode */
+    int  uiTab;           /* UI panel tab: 0 = environment, 1 = chains */
 } SimSettings;
 
 #define SETTINGS_MAX_STEPS 100
