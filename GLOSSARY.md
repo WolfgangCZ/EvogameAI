@@ -109,6 +109,9 @@ In a 1960s experiment, Sol Spiegelman gave an RNA-copying enzyme a viral RNA and
 ### Stable sort
 A sort that keeps items with equal keys in their original order. Our chain sort is stable, so the output is the same no matter how many threads split the work. That keeps the whole simulation bit-for-bit deterministic: 1 thread and 20 threads give identical results.
 
+### Stochastic corrector model
+Origin-of-life theory (Szathmáry & Demeter, 1987): genes live in many small compartments that divide with a random split of contents. Chance makes some compartments better (fewer parasites, all needed genes) and some worse; the good ones grow and divide faster, the bad ones die. Selection between compartments thus "corrects" the decay inside each one. It only works if a compartment's growth depends on its contents; in this sim that means vesicle division must depend on the synthase inside.
+
 ### Stochastic rounding
 Rounding a fractional amount up or down at random, with the probability of rounding up equal to the fraction (2.3 → 3 with 30% chance, else 2). On average it's exact, and it keeps tiny rates from being rounded to 0 forever, which matters when amounts are integers.
 
