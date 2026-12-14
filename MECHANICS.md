@@ -39,7 +39,7 @@ Energy is never stored as its own number. It is **the activated matter (M and L)
 So energy flows from light and vents into activated matter and then out as decay. The system settles where inflow equals outflow, which in the default run is roughly N 79 % / M 19 % / L 1 %. Chains also return matter to N when they break up or fray.
 
 ### Environmental cycles
-Four global rhythms; each is a factor = max(0, 1 + amp · sin(2π t / period)), so it averages about 1 (period 0 or amp 0 = off). Shown in the panel header (DAY/NIGHT), in the WORLD tab (Cycles section with sliders and a chart), and the field views darken at night and dim with weak vents.
+Four global rhythms; each is a factor = max(0, 1 + amp · sin(2π t / period)), so it averages about 1 (period 0 or amp 0 = off). Shown in the panel header (DAY/NIGHT), in the WORLD tab (Cycles section with sliders and a chart), and the field views darken at night (strength: TOOLS › Display › Night, default 0.75; strongest near the lit surface, slight blue cast) and dim with weak vents.
 
 | Cycle | Acts on | Default period / amp |
 |---|---|---|

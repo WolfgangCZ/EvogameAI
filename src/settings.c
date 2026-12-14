@@ -12,6 +12,7 @@ void SimSettingsDefault(SimSettings *s) {
     s->showCurrents  = false;
     s->showGlyphs    = true;
     s->showVesicles  = true;
+    s->nightShade    = 0.75f;
     s->seedVesicle   = true;
     s->viewMode      = VIEW_COMPOSITE;
     s->uiTab         = TAB_CHAINS;

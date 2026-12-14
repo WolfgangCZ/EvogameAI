@@ -35,6 +35,7 @@ typedef struct {
     bool showCurrents;    /* draw current arrows */
     bool showGlyphs;      /* draw individual chains when zoomed in */
     bool showVesicles;    /* draw vesicle membranes when zoomed in */
+    float nightShade;     /* display: how dark night gets (0 = no change, 1 = black at the surface) */
     bool seedVesicle;     /* seed tool wraps the copies in a new vesicle (protocell) */
     int  viewMode;        /* ViewMode */
     int  uiTab;           /* UiTab */

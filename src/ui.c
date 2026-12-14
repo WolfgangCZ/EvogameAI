@@ -332,6 +332,12 @@ static void ToolsTab(Lay *L, Simulation *s, UiState *ui) {
         if (FullyVisible(L, 16))
             GuiCheckBox((Rectangle){ (float)L->px, (float)L->py, 12, 12 }, "Vesicle membranes when zoomed in", &L->st->showVesicles);
         L->py += 18;
+        if (FullyVisible(L, 16)) {
+            DrawText("Night", L->px, L->py + 2, 10, LIGHTGRAY);
+            GuiSliderBar((Rectangle){ (float)(L->px + 70), (float)L->py, (float)(L->panelW - 134), 14.0f },
+                         NULL, TextFormat("%.2f", L->st->nightShade), &L->st->nightShade, 0.0f, 1.0f);
+        }
+        L->py += 18;
         Text(L, TextFormat("Membranes appear at zoom >= %.1fx.", VES_MIN_ZOOM), 10, dim, 13);
         Text(L, TextFormat("Glyphs appear at zoom >= %.0fx (wheel).", GLYPH_MIN_ZOOM), 10, dim, 13);
         Text(L, "Size = length; red replicase, yellow synthase,", 10, dim, 13);

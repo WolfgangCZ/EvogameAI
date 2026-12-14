@@ -33,7 +33,7 @@ static inline float Norm(int32_t a, float invMax) {
 }
 
 /* Fill the pixel buffer for the current view mode. Parallel over rows. */
-static void FillPixels(Renderer *r, const Simulation *s, int mode) {
+static void FillPixels(Renderer *r, const Simulation *s, int mode, float nightShade) {
     const Env *e = &s->env;
     const ChainSys *cs = &s->chains;
     const VesSys *vs = &s->ves;
@@ -42,6 +42,9 @@ static void FillPixels(Renderer *r, const Simulation *s, int mode) {
 
     int32_t rowMax[FIELD_H][FIELD_COUNT];
     const float dayView = fminf(e->cyc.day, 1.0f), ventView = fminf(e->cyc.vent, 1.0f);
+    /* Night shading of the whole view: darkness = nightShade × (1 - day), strongest
+       near the lit surface (deep water is dark anyway), with a slight blue cast */
+    const float dark = nightShade * (1.0f - dayView);
     int y;
 
 #pragma omp parallel for schedule(static)
@@ -127,16 +130,39 @@ static void FillPixels(Renderer *r, const Simulation *s, int mode) {
                 px = (Color){ U8(R), U8(G), U8(B), 255 };
             } break;
             }
+            if (dark > 0.0f && mode != VIEW_ENVIRONMENT) {
+                float k = 1.0f - dark * (0.55f + 0.45f * e->light[c]);
+                px.r = U8(px.r * k * 0.85f);
+                px.g = U8(px.g * k * 0.92f);
+                px.b = U8(px.b * k + 18.0f * dark);
+            }
             r->pixels[c] = px;
         }
         for (int f = 0; f < FIELD_COUNT; f++) rowMax[y][f] = mx[f];
     }
 
-    /* Next frame normalizes by this frame's maxima */
+    /* Next frame normalizes by a robust, smoothed maximum: the 90th percentile of
+       the row maxima (a few spiking tiles saturate instead of darkening the whole
+       view), eased over ~20 frames. Avoids brief darkening flashes. */
     for (int f = 0; f < FIELD_COUNT; f++) {
-        int32_t m = 1;
-        for (int yy = 0; yy < FIELD_H; yy++) if (rowMax[yy][f] > m) m = rowMax[yy][f];
-        r->fieldMax[f] = (float)m;
+        int32_t v[FIELD_H];
+        for (int yy = 0; yy < FIELD_H; yy++) v[yy] = rowMax[yy][f];
+        int k = (FIELD_H * 9) / 10;
+        /* partial selection: k-th smallest (quickselect) */
+        int lo = 0, hi = FIELD_H - 1;
+        while (lo < hi) {
+            int32_t piv = v[(lo + hi) / 2];
+            int i = lo, j = hi;
+            while (i <= j) {
+                while (v[i] < piv) i++;
+                while (v[j] > piv) j--;
+                if (i <= j) { int32_t tmp = v[i]; v[i] = v[j]; v[j] = tmp; i++; j--; }
+            }
+            if (k <= j) hi = j; else if (k >= i) lo = i; else break;
+        }
+        float nm = (float)(v[k] > 1 ? v[k] : 1);
+        float cur = r->fieldMax[f];
+        r->fieldMax[f] = cur <= 1.0f ? nm : cur + 0.05f * (nm - cur);
     }
 }
 
@@ -265,7 +291,7 @@ static void DrawVesicles(const Simulation *s, Camera2D cam, int vpW, int vpH) {
 
 void RenderWorld(Renderer *r, const Simulation *s, const SimSettings *st, Camera2D cam,
                  int vpW, int vpH) {
-    FillPixels(r, s, st->viewMode);
+    FillPixels(r, s, st->viewMode, st->nightShade);
     UpdateTexture(r->tex, r->pixels);
 
     Rectangle src = { 0, 0, (float)FIELD_W, (float)FIELD_H };
