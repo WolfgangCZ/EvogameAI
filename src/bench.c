@@ -4,6 +4,7 @@
 #include "timer.h"
 
 #include <assert.h>
+#include <stdint.h>
 #include <stdio.h>
 
 #ifdef _OPENMP
@@ -31,6 +32,46 @@ static void PrintReport(const Simulation *s) {
            s_copyRep / sec, s_copyOther / sec);
     s_copyRep = s_copyOther = s_reportTicks = 0;
     fflush(stdout);
+}
+
+/* Densest tile: how many chains, and what they are (identical copies =
+   replication; many different short ones = spontaneous junk). */
+static void PrintDensestTile(const Simulation *s) {
+    const ChainSys *cs = &s->chains;
+    int best = 0, bestN = -1;
+    for (int t = 0; t < FIELD_TILES; t++) {
+        int n = cs->tileStart[t + 1] - cs->tileStart[t];
+        if (n > bestN) { bestN = n; best = t; }
+    }
+    /* A negative amount anywhere would mean matter was created (a bug) */
+    int32_t minV[FIELD_COUNT];
+    int64_t mSum = 0;
+    for (int f = 0; f < FIELD_COUNT; f++) {
+        minV[f] = INT32_MAX;
+        for (int t = 0; t < FIELD_TILES; t++) if (s->env.field[f][t] < minV[f]) minV[f] = s->env.field[f][t];
+    }
+    for (int t = 0; t < FIELD_TILES; t++) mSum += s->env.field[FIELD_M][t];
+    printf("  field minimum N %d M %d L %d (negative = bug); average M per tile %.1f\n",
+           minV[FIELD_N], minV[FIELD_M], minV[FIELD_L], (double)mSum / FIELD_TILES);
+    if (bestN <= 0) return;
+    int k0 = cs->tileStart[best], rep = 0, letters = 0, topCount = 0;
+    uint64_t topSeq = 0; int topLen = 0;
+    for (int k = k0; k < k0 + bestN; k++) {
+        letters += cs->a.len[k];
+        if (ABIL_Q(cs->a.abil[k], ABIL_REPLICASE)) rep++;
+        int same = 0;   /* O(n^2) on one tile only: diagnostic, not per tick */
+        for (int j = k0; j < k0 + bestN; j++)
+            same += cs->a.seq[j] == cs->a.seq[k] && cs->a.len[j] == cs->a.len[k];
+        if (same > topCount) { topCount = same; topSeq = cs->a.seq[k]; topLen = cs->a.len[k]; }
+    }
+    char buf[CHAIN_MAX_LEN + 1];
+    ChainSeqToString(topSeq, topLen, buf);
+    int tagSame = 0;
+    for (int k = k0; k < k0 + bestN; k++) tagSame += cs->a.len[k] >= 3 && ((cs->a.seq[k] ^ topSeq) & 63u) == 0;
+    printf("  densest tile (%d,%d): %d chains (avg %.0f/tile), avg len %.1f, with replicase motif %d,\n"
+           "    most common %s x%d, sharing its 3-letter tag %d, M here %d, light %.2f, vent %.2f\n",
+           best % FIELD_W, best / FIELD_W, bestN, (double)cs->count / FIELD_TILES, (double)letters / bestN, rep,
+           buf, topCount, tagSame, s->env.field[FIELD_M][best], s->env.light[best], s->env.vent[best]);
 }
 
 int BenchRun(const BenchArgs *a) {
@@ -100,6 +141,7 @@ int BenchRun(const BenchArgs *a) {
            (long long)cs->ev.dimers, (long long)cs->ev.breaks, (long long)cs->ev.copiesReplicase,
            (long long)cs->ev.copiesOther, (long long)cs->ev.dropped);
     printf("  energy in %.0f/s, out %.0f/s (last tick)\n", e->energyIn / FIXED_DT, e->energyOut / FIXED_DT);
+    PrintDensestTile(s);
     printf("  matter conservation: %s (worst error %lld)\n", worstError == 0 ? "OK" : "VIOLATED", worstError);
 
     SimDestroy(s);
