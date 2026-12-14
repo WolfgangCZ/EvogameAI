@@ -1,6 +1,6 @@
 # Primordial Soup
 
-A 2D simulation of how life could arise by accident from chemistry: a side view of a water column with light from the surface and hydrothermal vents on the floor. Matter is conserved exactly and energy enters only from light and vents. The plan, in steps: random chains (RNA-like) → replicators → membranes → protocells → cell mechanics → multicellularity. See [DESIGN.md](DESIGN.md) for the full model and [PROGRESS.md](PROGRESS.md) for status.
+A 2D simulation of how life could arise by accident from chemistry: a side view of a water column with light from the surface and hydrothermal vents on the floor. Matter is conserved exactly and energy enters only from light and vents. The plan, in steps: random chains (RNA-like) → replicators → membranes → protocells → cell mechanics → multicellularity. See [MECHANICS.md](MECHANICS.md) for what exists right now, [DESIGN.md](DESIGN.md) for the full model and [PROGRESS.md](PROGRESS.md) for status.
 
 Throughput (how much we can simulate) is the top design priority. See [CLAUDE.md](CLAUDE.md). Terms are explained in [GLOSSARY.md](GLOSSARY.md).
 

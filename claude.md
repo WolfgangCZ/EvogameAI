@@ -45,7 +45,8 @@ This is also a learning project for the user.
 2. Explain the reasoning behind design and optimization decisions (e.g. why SoA beats AoS here, why a counting-sort grid, what LTO does), briefly but concretely.
 3. Maintain `GLOSSARY.md`: whenever the user asks what a term means (or you introduce a term they likely don't know), add an entry with a plain-language explanation tied to this codebase. Keep entries alphabetical.
 4. Prefer letting the user run non-trivial commands (benchmarks, profiling, experiments) themselves: give the exact command, explain it, and say what output to expect. Run trivial or read-only commands, and builds needed to verify your own code, yourself.
-5. Git: the user is familiar with it. Run git commands (commit, branch, etc.) yourself as needed; no need to explain them.
+5. Maintain `MECHANICS.md`: a reference of what currently exists (entities, fields, rules, abilities, tools, default parameters). Update it in the same commit whenever a mechanic, entity, ability, or default changes.
+6. Git: the user is familiar with it. Run git commands (commit, branch, etc.) yourself as needed; no need to explain them.
 
 ## Communication
 - You (assistant) must produce short, precise progress updates in markdown.
