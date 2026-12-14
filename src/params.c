@@ -50,9 +50,14 @@ static const ParamDef s_params[] = {
     P("vesLeakLen", "Leak len",   PG_VESICLE, ves.p.leakLen,   0.0f,  20.0f,  0),
     P("vesLeak",    "Leak rate",  PG_VESICLE, ves.p.leak,      1e-3f, 10.0f,  PARAM_LOG),
     P("vesPerm",    "M perm",     PG_VESICLE, ves.p.perm,      1e-3f, 10.0f,  PARAM_LOG),
+    P("vesPermN",   "N perm",     PG_VESICLE, ves.p.permN,     1e-3f, 10.0f,  PARAM_LOG),
+    P("vesPermSpread","Perm spread",PG_VESICLE, ves.p.permSpread, 1.0f, 10.0f, PARAM_LOG),
+    P("vesPermDrift","Perm drift", PG_VESICLE, ves.p.permDrift, 0.0f,  1.0f,   0),
+    P("vesPermCost","Perm cost",  PG_VESICLE, ves.p.permCost,  0.0f,  3.0f,   0),
     P("vesDecay",   "Mem decay",  PG_VESICLE, ves.p.decay,     1e-4f, 0.1f,   PARAM_LOG),
     P("vesDivide",  "Divide at",  PG_VESICLE, ves.p.divide,    1.2f,  6.0f,   0),
     P("vesBurst",   "Burst at",   PG_VESICLE, ves.p.burst,     0.05f, 0.95f,  0),
+    P("vesShield",  "Break inside",PG_VESICLE, ves.p.shield,   0.0f,  1.0f,   0),
     P("vesJiggle",  "Ves jiggle", PG_VESICLE, ves.p.jiggle,    0.0f,  2.0f,   0),
 };
 #undef P

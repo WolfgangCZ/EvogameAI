@@ -41,6 +41,9 @@ typedef enum {
     HS_VES_REP,            /* vesicles containing an exact replicase */
     HS_VES_SYN,            /* vesicles containing an exact synthase */
     HS_VES_DIV,            /* divisions per second */
+    HS_VES_PN,             /* mean membrane permeability pN / pM / pL */
+    HS_VES_PM,
+    HS_VES_PL,
     HS_COUNT
 } HistorySeries;
 

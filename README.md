@@ -32,32 +32,35 @@ Options: `-DEVO_OPENMP=OFF` (single-threaded), `-DEVO_NATIVE=ON` (`-march=native
 ./build/Release/evo_sim.exe --bench --threads 1
 ./build/Release/evo_sim.exe --bench --warmup 30000        # measure at equilibrium
 ./build/Release/evo_sim.exe --bench --warmup 72000 --report 6000 --set copy=8   # experiment
+./build/Release/evo_sim.exe --bench --warmup 72000 --report 12000 --protocells 100   # protocell experiment
 ```
-Prints the parameters, ms/tick per phase, the matter totals, chain statistics, the energy flow, and the matter-conservation check (exit code 3 if violated). `--report N` prints a progress line every N ticks (sim time, chains, avg length, exact/partial counts per ability, copies/s of replicases vs others), which is how tuning experiments are read.
+`--protocells N` seeds N vesicles, each with 10 copies of `--protoseq S` (default `ACDBBACDCCABDBDADB` = replicase + synthase + stabilizer); `--vesicles N` sets the vesicle capacity.
+Prints the parameters, ms/tick per phase, the matter totals, chain statistics, the energy flow, and the matter-conservation check (exit code 3 if violated). `--report N` prints a progress line every N ticks (sim time, chains, avg length, exact/partial counts per ability, copies/s of replicases vs others), which is how tuning experiments are read. A second line shows vesicles: count, enclosed chains, vesicles with exact/partial replicase and synthase, divisions/s, and mean membrane permeability N/M/L (all, and of vesicles with a synthase).
 
-`--set name=value` and `--preset FILE` work in both modes. Names: `light vents current rxLight rxVentM rxVentL rxDecayM rxDecayL diffN diffM diffL` (environment) and `form grow break uvBreak fray stabilizer copy selfCopy mutation tagLen tagMiss synth jiggle sink` (chains). The table is in `src/params.c`; `--bench` prints all current values on its first line.
+`--set name=value` and `--preset FILE` work in both modes. Names: `light vents current rxLight rxVentM rxVentL rxDecayM rxDecayL diffN diffM diffL` (environment) `form grow break uvBreak fray stabilizer copy selfCopy mutation tagLen tagMiss synth jiggle sink` (chains) and `vesFormL vesForm vesLipid vesCapture vesUptake vesOsmotic vesLeakLen vesLeak vesPerm vesPermN vesPermSpread vesPermDrift vesPermCost vesDecay vesDivide vesBurst vesShield vesJiggle` (vesicles). The table is in `src/params.c`; `--bench` prints all current values on its first line.
 
 ## Controls
 | Input | Action |
 |---|---|
 | SPACE | Pause / resume |
-| 1–6 | View: mix, nutrient, monomer, lipid, environment (light / vents / current speed), chains (white = plain, red = replicase, yellow = synthase, blue = stabilizer) |
+| 1–7 | View: mix, nutrient, monomer, lipid, environment (light / vents / current speed), chains (white = plain, red = replicase, yellow = synthase, blue = stabilizer), vesicles |
 | C | Current arrows |
-| Left click | Tool INSPECT (I): open the inspector for a tile; zoomed in ≥ 5×: select a chain. Tool SEED (S): inject the seed sequence |
+| Left click | Tool INSPECT (I): open the inspector for a tile; zoomed in ≥ 5×: select a chain. Tool SEED (S): inject the seed sequence (optionally wrapped in a new vesicle = protocell) |
 | ESC | Close the inspector |
 | T | Turbo (as many ticks as fit in a frame) |
 | R | Toggle world rendering |
 | Mouse wheel / right-drag | Zoom / pan |
 
-The panel shows field totals, matter-conservation status, energy in/out and perf. Below, scrollable tabs with collapsible sections: **WORLD** (environment sliders, charts), **CHAINS** (chain stats per ability, sliders, charts), **TOOLS** (click tool, seed sequence, presets, display options).
+The panel shows field totals, matter-conservation status, energy in/out and perf. Below, scrollable tabs with collapsible sections: **WORLD** (environment sliders, charts), **CHAINS** (chain stats per ability, sliders, charts), **VESICLES** (counts, contents, mean permeability, sliders, charts), **TOOLS** (click tool, seed sequence, presets, display options).
 
-Zoom in to 5× or more to see individual chains: size = length, red replicase, yellow synthase, blue stabilizer, grey none, dim = one mismatch, white ring = exact motif.
+Zoom in to 1.5× or more to see vesicles as circles: fill = contents (red replicase, yellow synthase, blue stabilizer, faint = empty), ring = membrane type (cyan tight, amber default, red leaky). Zoom in to 5× or more to see individual chains: size = length, red replicase, yellow synthase, blue stabilizer, grey none, dim = one mismatch, white ring = exact motif.
 
 ## Architecture
 | Module | Responsibility |
 |---|---|
 | `env.c` | Fields (N, M, L), light/vent/current maps, transport (diffusion + currents), reactions, stats |
 | `chain.c` | Chains: motif registry, movement, parallel counting sort by tile, chemistry (formation, growth, breakage, copying, synthesis), commit |
+| `vesicle.c` | Vesicles: heritable membrane permeability, movement, sort by tile, commit (division, formation), protocell seeding |
 | `sim.c` | Tick pipeline, per-phase profiling, history |
 | `params.c` | Parameter registry: UI sliders, `--set`, presets |
 | `inspector.c` | Click inspector window, chain selection and following |

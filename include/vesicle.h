@@ -9,8 +9,10 @@
 /* ── Vesicles (step 3) ───────────────────────────────────────── */
 /* A vesicle is a lipid bubble: a membrane (lipid units), an internal monomer
    pool, and the chains enclosed in it (chains with ves = this index). Enclosed
-   chains react only with each other and with the internal pool. Membrane is
-   permeable to M (exchange with the tile), not to chains.
+   chains react only with each other and with the internal pools (M, N).
+   Each vesicle has its own heritable membrane permeabilities pN, pM, pL
+   (multipliers of the global rates): random at formation, copied with drift
+   to daughters. Leakier membranes decay faster and lose longer chains.
    A vesicle belongs to the tile of its center; all its interactions with the
    environment go through that tile, so tiles stay independent (parallel rows). */
 
@@ -28,10 +30,16 @@ typedef struct {
                           chains (osmotic pressure of RNA drives membrane growth); 0 = off */
     float leakLen;     /* chains of at most this length leak out through the membrane; 0 = off */
     float leak;        /* leak chance per second of such a short chain (and of a short new copy) */
-    float perm;        /* fraction of the M difference (tile - inside) crossing per second */
+    float perm;        /* fraction of the M difference (tile - inside) crossing per second (× pM) */
+    float permN;       /* same for N (× pN) */
+    float permSpread;  /* new vesicles get each p in [1/spread, spread], log-uniform; 1 = all equal */
+    float permDrift;   /* daughter p = parent p × e^u, u uniform in [-drift, drift] */
+    float permCost;    /* membrane decay × (1 - cost + cost × mean(pN, pM, pL)) */
     float decay;       /* fraction of membrane lipid lost per second (→ N, energy out) */
     float divide;      /* divide when lipid >= divide × formLipid */
     float burst;       /* burst when lipid < burst × formLipid (contents released) */
+    float shield;      /* breakage multiplier for enclosed chains (protective interior,
+                          e.g. citrate-chelated Mg2+, Adamala & Szostak 2013); 1 = none */
     float jiggle;      /* Brownian step of a formation-size vesicle, tiles per sqrt(s) */
 } VesParams;
 
@@ -42,6 +50,8 @@ typedef struct {
     float    *r;           /* radius, tiles (from lipid, set in VesMove) */
     int32_t  *lipid;       /* membrane matter */
     int32_t  *m;           /* internal monomer */
+    int32_t  *n;           /* internal nutrient */
+    float    *pN, *pM, *pL; /* heritable membrane permeabilities (multipliers, 1 = default) */
     uint64_t *id;          /* unique id (parent keeps its id on division) */
     uint16_t *gen;         /* number of divisions in this lineage */
     int32_t  *home;        /* tile whose chain range holds this vesicle's chains (set at commit) */
@@ -70,7 +80,7 @@ typedef struct VesSys {
     /* react → commit (indexed by b position / by tile) */
     uint8_t   *alive;          /* 0 = burst this tick */
     uint8_t   *divides;        /* 1 = divides this tick */
-    int32_t   *dLipid, *dM;    /* daughter membrane / monomer */
+    int32_t   *dLipid, *dM, *dN; /* daughter membrane / monomer / nutrient */
     uint8_t   *formed;         /* [FIELD_TILES] a vesicle forms here this tick */
     int32_t   *newIdx;         /* [capacity] b → new a index (-1 if burst) */
     int32_t   *daughterIdx;    /* [capacity] b → daughter's new a index */
@@ -82,10 +92,16 @@ typedef struct VesSys {
     /* statistics (last tick) */
     VesEvents  ev;
     int64_t    lipidTotal;     /* matter in membranes */
-    int64_t    mTotal;         /* matter in internal pools */
+    int64_t    mTotal;         /* matter in internal pools (M + N) */
+    float      avgP[3];        /* mean pN, pM, pL over all vesicles (last stats) */
+    float      avgPSyn[3];     /* same over vesicles containing an exact synthase */
     int64_t    enclosed;       /* chains inside vesicles */
     int32_t    withAbility[ABIL_COUNT][2];   /* vesicles containing [partial, exact] */
 } VesSys;
+
+/* Permeability limits */
+#define VES_P_MIN  0.05f
+#define VES_P_MAX  20.0f
 
 /* Tag stored per chain between react and commit (see ChainReact) */
 #define VTAG_FREE      (-1)

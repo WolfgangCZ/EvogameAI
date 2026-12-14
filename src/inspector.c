@@ -250,8 +250,11 @@ void InspectorDraw(Inspector *in, const Simulation *s) {
     static Row rows[MAX_ROWS];
     int nRows = 0;
     if (vesMode) {
-        DrawText(TextFormat("Membrane %d   inner M %d   radius %.2f   chains %d",
-                            vs->a.lipid[v], vs->a.m[v], vs->a.r[v], vs->a.nChains[v]),
+        DrawText(TextFormat("Membrane %d   inner M %d  N %d   radius %.2f   chains %d",
+                            vs->a.lipid[v], vs->a.m[v], vs->a.n[v], vs->a.r[v], vs->a.nChains[v]),
+                 px, py, 10, kMembrane); py += INSP_ROW_H;
+        DrawText(TextFormat("Permeability  N %.2f   M %.2f   L %.2f   (gen %d)",
+                            vs->a.pN[v], vs->a.pM[v], vs->a.pL[v], vs->a.gen[v]),
                  px, py, 10, kMembrane); py += INSP_ROW_H;
         DrawText(TextFormat("divide at %.0f, burst below %.0f   contents: %s",
                             vs->p.divide * vs->p.formLipid, vs->p.burst * vs->p.formLipid,

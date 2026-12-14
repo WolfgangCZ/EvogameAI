@@ -35,6 +35,9 @@ The unit in which the CPU moves data between RAM and its caches: 64 bytes on x86
 ### Compartment / protocell
 A membrane bubble (vesicle) that holds molecules inside. A protocell is a vesicle containing replicating molecules: a candidate step between chemistry and life. Compartments keep a molecule's "helpers" and products close together, so a helpful molecule benefits its own copies and not strangers (see Parasite).
 
+### Compositional genome
+Heredity without genes: information carried by *what a structure is made of*. A vesicle's membrane has a certain lipid mix; when it divides, each daughter literally gets half of that membrane, so it inherits the mix and its properties (like permeability). In this sim each vesicle's pN/pM/pL are such a compositional genome, copied to daughters with small drift.
+
 ### Concentration field
 Storing a chemical as "amount per grid tile" instead of as individual particles. Diffusion becomes a cheap blur over the grid. That's the standard shortcut when millions of small molecules would be too many to track individually.
 

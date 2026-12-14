@@ -19,9 +19,14 @@ void VesParamsDefault(VesParams *p) {
     p->leakLen   = 4.0f;
     p->leak      = 0.5f;
     p->perm      = 0.5f;
+    p->permN     = 0.5f;
+    p->permSpread = 3.0f;
+    p->permDrift = 0.1f;
+    p->permCost  = 1.0f;
     p->decay     = 0.005f;
     p->divide    = 2.0f;
     p->burst     = 0.5f;
+    p->shield    = 0.1f;
     p->jiggle    = 0.15f;
 }
 
@@ -33,13 +38,16 @@ static bool AllocArrays(VesArrays *a, size_t n) {
     a->id = malloc(sizeof(uint64_t) * n);    a->gen = malloc(sizeof(uint16_t) * n);
     a->home = malloc(sizeof(int32_t) * n);   a->nChains = malloc(sizeof(int32_t) * n);
     a->abil = malloc(n);
+    a->n = malloc(sizeof(int32_t) * n);
+    a->pN = malloc(sizeof(float) * n); a->pM = malloc(sizeof(float) * n); a->pL = malloc(sizeof(float) * n);
     return a->x && a->y && a->dx && a->dy && a->r && a->lipid && a->m && a->id && a->gen &&
-           a->home && a->nChains && a->abil;
+           a->home && a->nChains && a->abil && a->n && a->pN && a->pM && a->pL;
 }
 
 static void FreeArrays(VesArrays *a) {
     free(a->x); free(a->y); free(a->dx); free(a->dy); free(a->r); free(a->lipid); free(a->m);
     free(a->id); free(a->gen); free(a->home); free(a->nChains); free(a->abil);
+    free(a->n); free(a->pN); free(a->pM); free(a->pL);
     memset(a, 0, sizeof(*a));
 }
 
@@ -58,6 +66,7 @@ bool VesSysCreate(VesSys *vs, int capacity) {
     vs->divides     = malloc(n);
     vs->dLipid      = malloc(sizeof(int32_t) * n);
     vs->dM          = malloc(sizeof(int32_t) * n);
+    vs->dN          = malloc(sizeof(int32_t) * n);
     vs->formed      = calloc(FIELD_TILES, 1);
     vs->newIdx      = malloc(sizeof(int32_t) * n);
     vs->daughterIdx = malloc(sizeof(int32_t) * n);
@@ -65,7 +74,7 @@ bool VesSysCreate(VesSys *vs, int capacity) {
     vs->rowStats    = calloc((size_t)FIELD_H * VRS_COUNT, sizeof(int64_t));
     vs->rowOut      = calloc(FIELD_H + 1, sizeof(int32_t));
     ok = ok && vs->tileStart && vs->sortStart && vs->posOf && vs->tileOf && vs->alive &&
-         vs->divides && vs->dLipid && vs->dM && vs->formed && vs->newIdx && vs->daughterIdx &&
+         vs->divides && vs->dLipid && vs->dM && vs->dN && vs->formed && vs->newIdx && vs->daughterIdx &&
          vs->formedIdx && vs->rowStats && vs->rowOut;
     if (!ok) { VesSysDestroy(vs); return false; }
     return true;
@@ -75,7 +84,7 @@ void VesSysDestroy(VesSys *vs) {
     if (!vs) return;
     FreeArrays(&vs->a); FreeArrays(&vs->b);
     free(vs->tileStart); free(vs->sortStart); free(vs->posOf); free(vs->tileOf);
-    free(vs->alive); free(vs->divides); free(vs->dLipid); free(vs->dM); free(vs->formed);
+    free(vs->alive); free(vs->divides); free(vs->dLipid); free(vs->dM); free(vs->dN); free(vs->formed);
     free(vs->newIdx); free(vs->daughterIdx); free(vs->formedIdx); free(vs->rowStats); free(vs->rowOut);
     memset(vs, 0, sizeof(*vs));
 }
@@ -129,6 +138,7 @@ static inline void CopyVes(VesArrays *b, int p, const VesArrays *a, int i) {
     b->x[p] = a->x[i]; b->y[p] = a->y[i]; b->dx[p] = a->dx[i]; b->dy[p] = a->dy[i];
     b->r[p] = a->r[i]; b->lipid[p] = a->lipid[i]; b->m[p] = a->m[i]; b->id[p] = a->id[i];
     b->gen[p] = a->gen[i]; b->home[p] = a->home[i]; b->nChains[p] = a->nChains[i]; b->abil[p] = a->abil[i];
+    b->n[p] = a->n[i]; b->pN[p] = a->pN[i]; b->pM[p] = a->pM[i]; b->pL[p] = a->pL[i];
 }
 
 void VesSort(VesSys *vs) {
@@ -153,13 +163,35 @@ void VesSort(VesSys *vs) {
 /* ── Commit ──────────────────────────────────────────────────── */
 
 static inline void WriteVes(VesArrays *a, int o, float x, float y, int32_t lipid, int32_t m,
-                            uint64_t id, uint16_t gen, int home, int64_t *rs) {
+                            int32_t n, const float p[3], uint64_t id, uint16_t gen, int home,
+                            int64_t *rs) {
     a->x[o] = x; a->y[o] = y; a->dx[o] = 0.0f; a->dy[o] = 0.0f;
     a->r[o] = VES_RADIUS_K * sqrtf((float)(lipid > 1 ? lipid : 1));
-    a->lipid[o] = lipid; a->m[o] = m; a->id[o] = id; a->gen[o] = gen;
+    a->lipid[o] = lipid; a->m[o] = m; a->n[o] = n; a->id[o] = id; a->gen[o] = gen;
+    a->pN[o] = p[0]; a->pM[o] = p[1]; a->pL[o] = p[2];
     a->home[o] = home; a->nChains[o] = 0; a->abil[o] = 0;
     rs[VRS_LIPID] += lipid;
-    rs[VRS_M] += m;
+    rs[VRS_M] += m + n;
+}
+
+/* Hashed uniform in [-1, 1) */
+static inline float HashSym(uint32_t h) { return (float)(h & 0xFFFFFFu) * (2.0f / 16777216.0f) - 1.0f; }
+
+static inline float ClampP(float p) { return p < VES_P_MIN ? VES_P_MIN : (p > VES_P_MAX ? VES_P_MAX : p); }
+
+/* Heritable permeabilities: log-uniform at formation, multiplicative drift at division.
+   expf only per formation/division event (rare), not per vesicle per tick. */
+static inline void PermRandom(float p[3], float spread, uint32_t key, uint32_t tick) {
+    float ls = logf(fmaxf(spread, 1.0f));
+    for (int i = 0; i < 3; i++)
+        p[i] = ClampP(expf(ls * HashSym(Hash32(key, tick, 61u + (uint32_t)i))));
+}
+
+static inline void PermDrift(float p[3], const VesArrays *b, int s, float drift, uint32_t tick) {
+    const float src[3] = { b->pN[s], b->pM[s], b->pL[s] };
+    for (int i = 0; i < 3; i++)
+        p[i] = drift > 0.0f ? ClampP(src[i] * expf(drift * HashSym(Hash32((uint32_t)s, tick, 71u + (uint32_t)i))))
+                            : src[i];
 }
 
 void VesCommit(VesSys *vs, uint32_t tick) {
@@ -185,7 +217,8 @@ void VesCommit(VesSys *vs, uint32_t tick) {
                 if (!vs->alive[s]) { vs->newIdx[s] = -1; continue; }
                 uint16_t g = (uint16_t)(b->gen[s] + (vs->divides[s] ? 1 : 0));
                 vs->newIdx[s] = o;
-                WriteVes(a, o++, b->x[s], b->y[s], b->lipid[s], b->m[s], b->id[s], g, c, rs);
+                const float pp[3] = { b->pN[s], b->pM[s], b->pL[s] };
+                WriteVes(a, o++, b->x[s], b->y[s], b->lipid[s], b->m[s], b->n[s], pp, b->id[s], g, c, rs);
                 if (vs->divides[s]) {
                     /* Daughter buds off at one radius in a hashed direction (wrap at commit is fine:
                        the next move/sort puts it in its tile) */
@@ -197,7 +230,9 @@ void VesCommit(VesSys *vs, uint32_t tick) {
                     if (nx >= (float)FIELD_W) nx -= FIELD_W;
                     ny = fminf(fmaxf(ny, 0.0f), (float)FIELD_H - 0.001f);
                     vs->daughterIdx[s] = o;
-                    WriteVes(a, o++, nx, ny, vs->dLipid[s], vs->dM[s],
+                    float dp[3];
+                    PermDrift(dp, b, s, vs->p.permDrift, tick);
+                    WriteVes(a, o++, nx, ny, vs->dLipid[s], vs->dM[s], vs->dN[s], dp,
                              ((uint64_t)tick << 32) | (uint32_t)s, g, c, rs);
                 }
             }
@@ -206,7 +241,9 @@ void VesCommit(VesSys *vs, uint32_t tick) {
                 float fx = (float)x + formR + (1.0f - 2.0f * formR) * (float)(h & 0xFFFFu) / 65536.0f;
                 float fy = (float)y + formR + (1.0f - 2.0f * formR) * (float)(h >> 16) / 65536.0f;
                 vs->formedIdx[c] = o;
-                WriteVes(a, o++, fx, fy, (int32_t)vs->p.formLipid, 0,
+                float fp[3];
+                PermRandom(fp, vs->p.permSpread, (uint32_t)c, tick);
+                WriteVes(a, o++, fx, fy, (int32_t)vs->p.formLipid, 0, 0, fp,
                          ((uint64_t)tick << 32) | 0x80000000u | (uint32_t)c, 0, c, rs);
             }
         }
@@ -266,6 +303,7 @@ int VesInject(VesSys *vs, ChainSys *cs, Env *e, int tile, int lipid,
     SHIFT(x, float); SHIFT(y, float); SHIFT(dx, float); SHIFT(dy, float); SHIFT(r, float);
     SHIFT(lipid, int32_t); SHIFT(m, int32_t); SHIFT(id, uint64_t); SHIFT(gen, uint16_t);
     SHIFT(home, int32_t); SHIFT(nChains, int32_t); SHIFT(abil, uint8_t);
+    SHIFT(n, int32_t); SHIFT(pN, float); SHIFT(pM, float); SHIFT(pL, float);
 #undef SHIFT
     for (int c = tile + 1; c <= FIELD_TILES; c++) vs->tileStart[c]++;
     vs->count++;
@@ -279,6 +317,8 @@ int VesInject(VesSys *vs, ChainSys *cs, Env *e, int tile, int lipid,
     a->r[at] = VES_RADIUS_K * sqrtf((float)lipid);
     a->lipid[at] = lipid;
     a->m[at] = 0;
+    a->n[at] = 0;
+    a->pN[at] = a->pM[at] = a->pL[at] = 1.0f;   /* seeded protocells: default membrane */
     a->id[at] = 0xFFFF000000000000ull | ((uint64_t)seed << 16) | (h & 0xFFFFu);
     a->gen[at] = 0;
     a->home[at] = tile;
@@ -304,14 +344,24 @@ int VesInject(VesSys *vs, ChainSys *cs, Env *e, int tile, int lipid,
 void VesStats(VesSys *vs) {
     int32_t wa[ABIL_COUNT][2] = { { 0 } };
     int64_t enc = 0;
+    double sp[3] = { 0, 0, 0 }, ss[3] = { 0, 0, 0 };
+    int nSyn = 0;
     const VesArrays *a = &vs->a;
     for (int i = 0; i < vs->count; i++) {
         enc += a->nChains[i];
+        sp[0] += a->pN[i]; sp[1] += a->pM[i]; sp[2] += a->pL[i];
+        if (ABIL_Q(a->abil[i], ABIL_SYNTHASE) == 2) {
+            ss[0] += a->pN[i]; ss[1] += a->pM[i]; ss[2] += a->pL[i]; nSyn++;
+        }
         for (int ab = 0; ab < ABIL_COUNT; ab++) {
             uint32_t q = ABIL_Q(a->abil[i], ab);
             if (q) wa[ab][q - 1]++;
         }
     }
     memcpy(vs->withAbility, wa, sizeof(wa));
+    for (int k = 0; k < 3; k++) {
+        vs->avgP[k]    = vs->count ? (float)(sp[k] / vs->count) : 0.0f;
+        vs->avgPSyn[k] = nSyn ? (float)(ss[k] / nSyn) : 0.0f;
+    }
     vs->enclosed = enc;
 }

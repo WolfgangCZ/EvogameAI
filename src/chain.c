@@ -449,7 +449,7 @@ typedef struct {
    its vesicle's chains). Monomer comes from *pm, breakdown goes to *pn,
    synthase output to *psyn (tile L when free, vesicle membrane when enclosed). */
 static inline void ChainChem(ChainSys *cs, const ChemCtx *cx, uint32_t tick, int k, int gs, int ge,
-                             int32_t *pm, int32_t *pn, int32_t *psyn, float light,
+                             int32_t *pm, int32_t *pn, int32_t *psyn, float light, float breakMul,
                              int *births, int *out, int64_t *rs) {
     const ChainParams *p = cx->p;
     const float dt = cx->dt;
@@ -465,7 +465,7 @@ static inline void ChainChem(ChainSys *cs, const ChemCtx *cx, uint32_t tick, int
     cs->childLen[k] = 0;
 
     /* Breakage (hydrolysis, UV): splits at a random bond */
-    float pb = p->breakRate * dt * (float)(len - 1) * (1.0f + p->lightBreak * light);
+    float pb = p->breakRate * breakMul * dt * (float)(len - 1) * (1.0f + p->lightBreak * light);
     uint32_t qs = ABIL_Q(abil, ABIL_STABILIZER);
     if (qs) pb *= qs == 2 ? p->stabilizer : 0.5f * (1.0f + p->stabilizer);
     if (RngFloat(&r) < pb) {
@@ -582,10 +582,10 @@ void ChainReact(ChainSys *cs, VesSys *vs, Env *e, uint32_t tick) {
     const int32_t divLipid = (int32_t)(vp->divide * vp->formLipid);
     const int32_t burstLipid = (int32_t)(vp->burst * vp->formLipid);
     const float decayM = e->p.reactions[RX_MONOMER_DECAY].rate;
-    /* Short chains leak through the membrane (24-bit threshold on a hash) */
-    const int leakLen = (int)vp->leakLen;
-    float leakP = vp->leak * dt; if (leakP > 1.0f) leakP = 1.0f;
-    const uint32_t leakThresh = (uint32_t)(leakP * 16777215.0f);
+    /* Short chains leak through the membrane; per vesicle the rate and the length
+       limit scale with its pM (24-bit threshold on a hash) */
+    const float leakDt = vp->leak * dt;
+    const float costA = 1.0f - vp->permCost, costB = vp->permCost * (1.0f / 3.0f);
     VesArrays *vb = &vs->b;
     int32_t *N = e->field[FIELD_N], *M = e->field[FIELD_M], *L = e->field[FIELD_L];
     int y;
@@ -649,38 +649,52 @@ void ChainReact(ChainSys *cs, VesSys *vs, Env *e, uint32_t tick) {
                     out++;
                     continue;
                 }
-                ChainChem(cs, &cx, tick, k, s, end, &m, &n, &l, light, &births, &out, rs);
+                ChainChem(cs, &cx, tick, k, s, end, &m, &n, &l, light, 1.0f, &births, &out, rs);
             }
 
             /* Vesicles centred in this tile, and their chains */
             for (int sv = vs->sortStart[c]; sv < vs->sortStart[c + 1]; sv++) {
-                int32_t lip = vb->lipid[sv], vm = vb->m[sv];
+                int32_t lip = vb->lipid[sv], vm = vb->m[sv], vn = vb->n[sv];
+                const float pN = vb->pN[sv], pM = vb->pM[sv], pL = vb->pL[sv];
                 Rng r;
                 RngSeed(&r, ((uint64_t)tick << 32) ^ (uint64_t)(uint32_t)sv ^ 0xFE51C1Eull);
 
-                /* Monomer crosses the membrane toward equal amounts */
-                float d = vp->perm * dt * (float)(m - vm);
+                /* Monomer and nutrient cross the membrane toward equal amounts,
+                   each at this vesicle's own permeability */
+                float d = vp->perm * pM * dt * (float)(m - vm);
                 int32_t di = d >= 0.0f ? SRound(d, &r) : -SRound(-d, &r);
                 if (di > m) di = m;
                 if (di < -vm) di = -vm;
                 m -= di; vm += di;
-                /* Membrane takes up free lipid of the tile */
+                d = vp->permN * pN * dt * (float)(n - vn);
+                di = d >= 0.0f ? SRound(d, &r) : -SRound(-d, &r);
+                if (di > n) di = n;
+                if (di < -vn) di = -vn;
+                n -= di; vn += di;
+                /* Membrane takes up free lipid of the tile (× pL) */
                 float nc = (float)vb->nChains[sv];   /* contents at the last commit */
                 float osm = vp->osmotic > 0.0f ? nc / (nc + vp->osmotic) : 1.0f;
-                int32_t up = SRound(vp->uptake * osm * dt * (float)l, &r);
+                int32_t up = SRound(vp->uptake * pL * osm * dt * (float)l, &r);
                 if (up > l) up = l;
                 l -= up; lip += up;
-                /* Membrane and internal monomer decay to nutrient */
-                int32_t dl = SRound(vp->decay * dt * (float)lip, &r);
+                /* Membrane decays to tile N, faster when leaky (stability trade-off);
+                   internal monomer decays to internal N */
+                float stab = costA + costB * (pN + pM + pL);
+                int32_t dl = SRound(vp->decay * stab * dt * (float)lip, &r);
                 int32_t dm = SRound(decayM * dt * (float)vm, &r);
-                lip -= dl; vm -= dm; n += dl + dm;
+                lip -= dl; n += dl;
+                vm -= dm; vn += dm;
+                /* Leak of short chains: longer and more often through leaky membranes */
+                const int leakLen = (int)(vp->leakLen * pM + 0.5f);
+                float leakP = leakDt * pM; if (leakP > 1.0f) leakP = 1.0f;
+                const uint32_t leakThresh = (uint32_t)(leakP * 16777215.0f);
 
                 int gs = cs->sortStart[FIELD_TILES + sv], ge = cs->sortStart[FIELD_TILES + sv + 1];
                 vs->divides[sv] = 0;
                 if (lip < burstLipid) {
                     /* Burst: membrane back to free lipid, contents released */
                     vs->alive[sv] = 0;
-                    l += lip; m += vm;
+                    l += lip; m += vm; n += vn;
                     rs[RS_VBURST]++;
                     for (int k = gs; k < ge; k++) {
                         cs->alive[k] = 1; cs->childLen[k] = 0;
@@ -701,7 +715,7 @@ void ChainReact(ChainSys *cs, VesSys *vs, Env *e, uint32_t tick) {
                     }
                 }
                 for (int k = gs; k < ge; k++) {
-                    ChainChem(cs, &cx, tick, k, gs, ge, &vm, &n, &lip, light, &births, &out, rs);
+                    ChainChem(cs, &cx, tick, k, gs, ge, &vm, &vn, &lip, light, vp->shield, &births, &out, rs);
                     uint32_t h = Hash32((uint32_t)k, tick, 53u);
                     bool div = vs->divides[sv] != 0;
                     bool lk = (h >> 8) < leakThresh;
@@ -714,9 +728,11 @@ void ChainReact(ChainSys *cs, VesSys *vs, Env *e, uint32_t tick) {
                 if (vs->divides[sv]) {
                     vs->dLipid[sv] = lip / 2;  lip -= vs->dLipid[sv];
                     vs->dM[sv]     = vm / 2;   vm  -= vs->dM[sv];
+                    vs->dN[sv]     = vn / 2;   vn  -= vs->dN[sv];
                 }
                 vb->lipid[sv] = lip;
                 vb->m[sv]     = vm;
+                vb->n[sv]     = vn;
             }
 
             rs[RS_DN] += n - N[c];

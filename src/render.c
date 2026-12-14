@@ -221,8 +221,16 @@ static void DrawChainGlyphs(const Simulation *s, Camera2D cam, int vpW, int vpH)
     }
 }
 
-/* Vesicle membranes as circles, fill tinted by contents. Culled to the view;
-   vesicles are few compared to chains, so a linear pass is fine. */
+/* Membrane ring colour by mean permeability p: tight (cyan) → default 1 (amber) → leaky (red) */
+static Color MembraneColor(float p) {
+    float t = p / (p + 1.0f);   /* 0.5 at the default */
+    Color tight = { 80, 200, 255, 230 }, mid = { 240, 210, 110, 230 }, leaky = { 255, 70, 50, 230 };
+    if (t < 0.5f) return ColorLerp(tight, mid, t * 2.0f);
+    return ColorLerp(mid, leaky, (t - 0.5f) * 2.0f);
+}
+
+/* Vesicle membranes as circles, fill tinted by contents, ring by membrane type.
+   Culled to the view; vesicles are few compared to chains, so a linear pass is fine. */
 static void DrawVesicles(const Simulation *s, Camera2D cam, int vpW, int vpH) {
     const VesSys *vs = &s->ves;
     Vector2 w0 = GetScreenToWorld2D((Vector2){ 0, 0 }, cam);
@@ -244,7 +252,8 @@ static void DrawVesicles(const Simulation *s, Camera2D cam, int vpW, int vpH) {
             if (vs->a.nChains[i] == 0) fill.a = 15;
             Vector2 c = { x, y };
             DrawCircleSector(c, r, 0.0f, 360.0f, segs, fill);
-            DrawRing(c, r - ringW, r, 0.0f, 360.0f, segs, (Color){ 240, 210, 110, 230 });
+            DrawRing(c, r - ringW, r, 0.0f, 360.0f, segs,
+                     MembraneColor((vs->a.pN[i] + vs->a.pM[i] + vs->a.pL[i]) * (1.0f / 3.0f)));
         }
     }
 }

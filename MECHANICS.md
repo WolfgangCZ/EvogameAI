@@ -87,20 +87,22 @@ At most one of the "change" events (break or fray) happens to a chain per tick.
 - Parasites win in open water, as they did in real early chemistry (the shortest copyable chain, the 3-letter tag itself, spreads fastest; see *Spiegelman's monster* in the glossary). **Vesicles** (below) are the counter-mechanism.
 
 ### Vesicles (lipid bubbles, step 3)
-A vesicle is a **membrane** (lipid units), an **internal monomer pool**, and the **chains enclosed** in it. It belongs to the tile of its center, and all its exchange with the water goes through that tile.
+A vesicle is a **membrane** (lipid units), **internal pools of M and N**, the **chains enclosed** in it, and its own **membrane permeabilities** pN, pM, pL. It belongs to the tile of its center, and all its exchange with the water goes through that tile.
 
 | Rule | Detail | Parameter (default) |
 |---|---|---|
 | **Formation** | Where tile L ≥ `vesFormL`, a bubble forms at random, taking `vesLipid` lipid from the tile. Each free chain in that tile is enclosed with chance `vesCapture`. This happens mostly at vents, where lipid is made | `vesFormL` 40, `vesForm` 0.02/s, `vesLipid` 24, `vesCapture` 0.5 |
 | **Size** | Radius ∝ √membrane (radius = 0.12·√lipid tiles); bigger vesicles jiggle less | `vesJiggle` 0.15 |
-| **Membrane growth** | Takes up free lipid from its tile, scaled by contents n/(n + K) (osmotic pressure of the enclosed chains drives growth, so empty bubbles barely grow), and gets **one lipid per synthase action inside** (the synthase turns internal M into membrane) | `vesUptake` 0.02/s, `vesOsmotic` K = 5 |
-| **Permeability** | M flows in or out toward equal amounts inside and outside. Long chains can't cross | `vesPerm` 0.5/s |
-| **Leak** | Chains of at most `vesLeakLen` letters (and short new copies) escape to the tile with chance `vesLeak` per second. This purges tag parasites from protocells (real fatty-acid membranes let short oligomers through) | `vesLeakLen` 4, `vesLeak` 0.5/s |
-| **Decay** | The membrane and the internal M slowly decay to N (energy leaves as heat) | `vesDecay` 0.005/s |
-| **Division** | When membrane ≥ `vesDivide` × `vesLipid`, the vesicle splits: half the membrane and half the M go to a daughter next to it, and each chain goes to one side at random. The parent keeps its id; both count one more generation | `vesDivide` 2.0 |
-| **Burst** | When membrane < `vesBurst` × `vesLipid`, it bursts: the membrane becomes free lipid, M returns to the tile, and the chains are released | `vesBurst` 0.5 |
+| **Membrane type (heritable)** | Each vesicle has permeability multipliers pN, pM, pL (1 = default). A new bubble gets random values (log-uniform in [1/spread, spread]); a daughter copies its parent's values × e^u, u random in ±drift. Shown as the ring colour (cyan = tight, amber = default, red = leaky) and in the inspector | `vesPermSpread` 3, `vesPermDrift` 0.1 |
+| **Stability trade-off** | Membrane decay × (1 − cost + cost × mean(pN, pM, pL)): leaky membranes fall apart faster | `vesPermCost` 1 |
+| **Membrane growth** | Takes up free lipid from its tile (× pL), scaled by contents n/(n + K) (osmotic pressure of the enclosed chains drives growth, so empty bubbles barely grow), and gets **one lipid per synthase action inside** (the synthase turns internal M into membrane) | `vesUptake` 0.02/s, `vesOsmotic` K = 5 |
+| **Permeability** | M and N flow in or out toward equal amounts inside and outside (× pM, × pN). Long chains can't cross. Chain breakdown and internal M decay inside go to the internal N | `vesPerm` 0.5/s, `vesPermN` 0.5/s |
+| **Leak** | Chains of at most `vesLeakLen` × pM letters (and short new copies) escape to the tile with chance `vesLeak` × pM per second. This purges tag parasites from protocells (real fatty-acid membranes let short oligomers through) | `vesLeakLen` 4, `vesLeak` 0.5/s |
+| **Decay** | The membrane slowly decays to tile N, the internal M to internal N (energy leaves as heat) | `vesDecay` 0.005/s |
+| **Division** | When membrane ≥ `vesDivide` × `vesLipid`, the vesicle splits: half the membrane, M and N go to a daughter (with drifted permeabilities) next to it, and each chain goes to one side at random. The parent keeps its id; both count one more generation | `vesDivide` 2.0 |
+| **Burst** | When membrane < `vesBurst` × `vesLipid`, it bursts: the membrane becomes free lipid, M and N return to the tile, and the chains are released | `vesBurst` 0.5 |
 
-**Inside a vesicle**, chains follow the same rules as free chains (breakage, fraying, growth, copying, mutation), but they only meet the chains of their own vesicle and use its internal M. No new dimers form inside.
+**Inside a vesicle**, chains follow the same rules as free chains (breakage, fraying, growth, copying, mutation), but they only meet the chains of their own vesicle and use its internal M. Breakage inside is multiplied by `vesShield` (default 0.1): the interior protects chains, as citrate-chelated Mg²⁺ did in real protocell experiments (Adamala & Szostak 2013). No new dimers form inside.
 
 **Why this matters:** a replicase inside a vesicle copies only its own vesicle-mates, so its lineage stays together. A vesicle whose contents include a synthase grows its own membrane, divides faster, and passes the genes to both daughters. Parasites can still arise inside, but they only harm their own vesicle. Selection now acts on **whole vesicles**: the first protocells.
 

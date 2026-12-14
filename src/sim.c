@@ -84,6 +84,9 @@ void SimStep(Simulation *s) {
         v[HS_VES_REP]    = (float)vs->withAbility[ABIL_REPLICASE][1];
         v[HS_VES_SYN]    = (float)vs->withAbility[ABIL_SYNTHASE][1];
         v[HS_VES_DIV]    = (float)cs->ev.vesDivided / FIXED_DT;
+        v[HS_VES_PN]     = vs->avgP[0];
+        v[HS_VES_PM]     = vs->avgP[1];
+        v[HS_VES_PL]     = vs->avgP[2];
         HistoryRecord(&s->history, v, HS_COUNT);
     }
 

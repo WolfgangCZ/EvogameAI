@@ -186,13 +186,17 @@ static void VesiclesTab(Lay *L, Simulation *s) {
     if (Section(L, 12, "Vesicle statistics")) {
         Text(L, TextFormat("Vesicles %d / %d   enclosed chains %lld", vs->count, vs->capacity,
                            (long long)vs->enclosed), 11, LIGHTGRAY, 14);
-        Text(L, TextFormat("membrane %lld  inner M %lld  (%.2f%% of matter)", (long long)vs->lipidTotal,
+        Text(L, TextFormat("membrane %lld  inner M+N %lld  (%.2f%% of matter)", (long long)vs->lipidTotal,
                            (long long)vs->mTotal,
                            100.0 * (double)(vs->lipidTotal + vs->mTotal) / (double)s->env.initialMatter),
              10, kMem, 13);
         for (int ab = 0; ab < ABIL_COUNT; ab++)
             Text(L, TextFormat("containing %-10s exact %6d  ~1 %6d", AbilityName((AbilityId)ab),
                                vs->withAbility[ab][1], vs->withAbility[ab][0]), 10, kAbilCol[ab], 13);
+        Text(L, TextFormat("perm. N/M/L  all %.2f %.2f %.2f", vs->avgP[0], vs->avgP[1], vs->avgP[2]),
+             10, c, 13);
+        Text(L, TextFormat("      with synthase %.2f %.2f %.2f", vs->avgPSyn[0], vs->avgPSyn[1], vs->avgPSyn[2]),
+             10, kAbilCol[ABIL_SYNTHASE], 13);
         float inv = 1.0f / FIXED_DT;
         Text(L, TextFormat("per s: formed %.0f  divided %.0f  burst %.0f",
                            cs->ev.vesFormed * inv, cs->ev.vesDivided * inv, cs->ev.vesBurst * inv), 10, c, 13);
@@ -202,12 +206,15 @@ static void VesiclesTab(Lay *L, Simulation *s) {
     if (Section(L, 13, ParamGroupName(PG_VESICLE))) GroupSliders(L, s, PG_VESICLE);
     if (Section(L, 14, "Charts")) {
         const History *h = &s->history;
-        int sV[] = { HS_VESICLES }, sE[] = { HS_ENCLOSED }, sA[] = { HS_VES_REP, HS_VES_SYN }, sD[] = { HS_VES_DIV };
+        int sV[] = { HS_VESICLES }, sE[] = { HS_ENCLOSED }, sA[] = { HS_VES_REP, HS_VES_SYN }, sD[] = { HS_VES_DIV },
+            sP[] = { HS_VES_PN, HS_VES_PM, HS_VES_PL };
+        Color cP[] = { { 120, 200, 120, 255 }, { 110, 170, 255, 255 }, kMem };
         Color cV[] = { kMem }, cE[] = { { 200, 200, 210, 255 } };
         Chart(L, h, sV, cV, 1, "Vesicles");
         Chart(L, h, sE, cE, 1, "Chains inside vesicles");
         Chart(L, h, sA, kAbilCol, 2, "Vesicles with exact replicase / synthase");
         Chart(L, h, sD, cV, 1, "Divisions per second");
+        Chart(L, h, sP, cP, 3, "Mean permeability N / M / L");
     }
 }
 

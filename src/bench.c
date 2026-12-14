@@ -33,11 +33,13 @@ static void PrintReport(const Simulation *s) {
            cs->withAbility[ABIL_STABILIZER][1], cs->withAbility[ABIL_STABILIZER][0],
            s_copyRep / sec, s_copyOther / sec);
     const VesSys *vs = &s->ves;
-    printf("           vesicles %6d enclosed %7lld | with rep %4d/%5d syn %4d/%5d | divisions/s %.1f\n",
+    printf("           vesicles %6d enclosed %7lld | with rep %4d/%5d syn %4d/%5d | divisions/s %.1f"
+           " | pNML %.2f %.2f %.2f syn %.2f %.2f %.2f\n",
            vs->count, (long long)vs->enclosed,
            vs->withAbility[ABIL_REPLICASE][1], vs->withAbility[ABIL_REPLICASE][0],
            vs->withAbility[ABIL_SYNTHASE][1], vs->withAbility[ABIL_SYNTHASE][0],
-           s_vesDiv / sec);
+           s_vesDiv / sec, vs->avgP[0], vs->avgP[1], vs->avgP[2],
+           vs->avgPSyn[0], vs->avgPSyn[1], vs->avgPSyn[2]);
     s_vesDiv = 0;
     s_copyRep = s_copyOther = s_reportTicks = 0;
     fflush(stdout);
@@ -165,7 +167,7 @@ int BenchRun(const BenchArgs *a) {
            (long long)cs->ev.dimers, (long long)cs->ev.breaks, (long long)cs->ev.copiesReplicase,
            (long long)cs->ev.copiesOther, (long long)cs->ev.dropped);
     const VesSys *vs = &s->ves;
-    printf("  vesicles %d (cap %d), enclosed chains %lld, membrane %lld, inner M %lld\n",
+    printf("  vesicles %d (cap %d), enclosed chains %lld, membrane %lld, inner M+N %lld\n",
            vs->count, vs->capacity, (long long)vs->enclosed, (long long)vs->lipidTotal, (long long)vs->mTotal);
     printf("    containing exact replicase %d, exact synthase %d; last tick formed %lld divided %lld burst %lld\n",
            vs->withAbility[ABIL_REPLICASE][1], vs->withAbility[ABIL_SYNTHASE][1],

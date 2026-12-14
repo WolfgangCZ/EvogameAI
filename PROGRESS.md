@@ -244,7 +244,22 @@ Matter conservation OK in all runs.
 | J | leak ≤6 letters 2/s | **~700–900 vesicles keep replicases at 1100 s**, but synthase genes are lost; released replicases push free chains to ~1M |
 | K | leak ≤8 letters 1/s, uptake 0.005 | extinct ~1100 s |
 
-**Known limitation:** seeded protocells don't yet persist as self-sustaining lineages under the defaults. Main cause is tag parasites inside; the synthase gene is lost to mutation/weak selection.
+### Step 3b — heritable permeability + protective interior
+- Each vesicle has its own permeabilities pN, pM, pL (internal N pool added): random at formation (`vesPermSpread`), copied with drift to daughters (`vesPermDrift`); leaky membranes decay faster (`vesPermCost`) and leak longer chains. Ring colour, inspector, VESICLES chart, bench line
+- `vesShield`: breakage inside vesicles × 0.1 (protective interior, Adamala & Szostak 2013)
+- Perf (6 threads, 30k chains, 4.5k vesicles): 2.53 → 2.45 ms/tick (no measurable cost). Determinism 1 vs 20 threads bit-identical; conservation OK
+
+| Run | Change | Result at 1200 s |
+|---|---|---|
+| L / M / N | heritable perm; + low uptake; + cost 2 & leak 6 | extinct (permeability drifts to ~0.83 with cost 2) |
+| P / R | break ÷4 everywhere | ~1.5k vesicles with replicase + synthase, but 1.5M free chains, 9–12 ms/tick |
+| Q | copy ×4 | extinct (parasites gain too) |
+| S | shield 0.25 | 2,020 with replicase, 1,238 with synthase (declining) |
+| **T** | **shield 0.1 (default)** | **81k vesicles, 6.5k with exact replicase, 6.2k with exact synthase, 313 div/s; 0.93M free chains** |
+| U | shield 0.25 + cost 2 | 2,667 / 1,670 |
+
+**Diagnosis:** the limiting factor was genome breakage (18 letters break ~0.05/s, faster than they were copied), not membranes. With a protective interior protocells persist.
+**Known limitations:** synthase-carrying vesicles still decline slowly over 20 min (23k → 6k); free soup grows to ~1M chains from released replicases (perf: ~8 ms/tick at that size). Membrane permeability shows only weak selection so far.
 
 ## Step 4 — Energy capture 🔲
 ## Step 5 — Multicellularity 🔲
