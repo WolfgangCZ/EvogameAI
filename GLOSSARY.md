@@ -27,7 +27,7 @@ An organism that makes its own energy-rich building blocks from an external ener
 The random jiggling of small particles in water, caused by collisions with water molecules. In the sim it's a small random displacement per tick, which makes particles spread out like diffusion.
 
 ### Cache associativity conflict
-A CPU cache is split into "sets", and a memory address can only live in the one set picked by some of its address bits; each set holds only 8–12 lines. Addresses that are an exact power-of-two distance apart map to the same set. Our parallel sort first read `hist[thread][cell]` for 20 threads per cell: 20 histograms exactly 512 KB apart, so all 20 reads fought over one set and kept evicting each other. Reordering the loop to stream one histogram at a time cut that step from 2.9 ms to 0.26 ms, with the same amount of work.
+A CPU cache is split into "sets", and a memory address can only live in the one set picked by some of its address bits; each set holds only 8–12 lines. Addresses that are an exact power-of-two distance apart map to the same set. Our parallel sort first read `hist[thread][tile]` for 20 threads per tile: 20 histograms exactly 512 KB apart, so all 20 reads fought over one set and kept evicting each other. Reordering the loop to stream one histogram at a time cut that step from 2.9 ms to 0.26 ms, with the same amount of work.
 
 ### Cache line
 The unit in which the CPU moves data between RAM and its caches: 64 bytes on x86. Reading one byte loads the whole line. Reading RAM costs ~100 ns, while an L1 cache hit costs ~1 ns, so code that uses every byte of each loaded line (see SoA) runs much faster.
@@ -36,19 +36,19 @@ The unit in which the CPU moves data between RAM and its caches: 64 bytes on x86
 A membrane bubble (vesicle) that holds molecules inside. A protocell is a vesicle containing replicating molecules: a candidate step between chemistry and life. Compartments keep a molecule's "helpers" and products close together, so a helpful molecule benefits its own copies and not strangers (see Parasite).
 
 ### Concentration field
-Storing a chemical as "amount per grid cell" instead of as individual particles. Diffusion becomes a cheap blur over the grid. That's the standard shortcut when millions of small molecules would be too many to track individually.
+Storing a chemical as "amount per grid tile" instead of as individual particles. Diffusion becomes a cheap blur over the grid. That's the standard shortcut when millions of small molecules would be too many to track individually.
 
 ### Counting sort (spatial grid build)
-How `GridBuild` sorts items by grid cell in O(n): (1) count the items in each cell, (2) a prefix sum turns the counts into start offsets, (3) copy each item into its slot. Afterwards all items of a cell sit next to each other in memory, so a neighbour query reads them sequentially. The old code used linked lists, which jump around memory.
+How `GridBuild` sorts items by grid tile in O(n): (1) count the items in each tile, (2) a prefix sum turns the counts into start offsets, (3) copy each item into its slot. Afterwards all items of a tile sit next to each other in memory, so a neighbour query reads them sequentially. The old code used linked lists, which jump around memory.
 
 ### Culling
-Skipping work for things that can't matter. In rendering: don't draw creatures outside the camera view. In the grid query: skip a cell whose box is farther than the best hit so far, or entirely outside the vision cone.
+Skipping work for things that can't matter. In rendering: don't draw creatures outside the camera view. In the grid query: skip a tile whose box is farther than the best hit so far, or entirely outside the vision cone.
 
 ### Dissipative structure
 An ordered pattern that exists only because energy keeps flowing through it and is "spent" (turned into heat). Examples: a candle flame, a hurricane, a living cell. Cut the energy flow and the order decays. In our soup, the light and the vents are the energy inflow, and all structures (chains, vesicles) slowly decay back into raw nutrient.
 
 ### Divergence-free flow / stream function
-A flow is divergence-free when water never piles up or empties anywhere: what flows into a cell flows out. We guarantee it by building the currents from a **stream function** ψ (a height map): the flow runs along its contour lines, and the flow through each cell face is the difference of ψ at the face's two corners. Those differences cancel exactly around every cell, so the flow is divergence-free by construction. Setting ψ = 0 on the surface and floor means no water crosses the walls.
+A flow is divergence-free when water never piles up or empties anywhere: what flows into a tile flows out. We guarantee it by building the currents from a **stream function** ψ (a height map): the flow runs along its contour lines, and the flow through each tile face is the difference of ψ at the face's two corners. Those differences cancel exactly around every tile, so the flow is divergence-free by construction. Setting ψ = 0 on the surface and floor means no water crosses the walls.
 
 ### Error threshold (Eigen)
 A replicator copying with per-letter error rate *p* can't reliably keep information longer than about *1/p* letters: longer sequences accumulate errors faster than selection removes them, and the information melts away. Early life therefore needed short sequences or accurate copying, and more accurate copying needs longer, more complex replicases. This chicken-and-egg problem is known as "Eigen's paradox".
@@ -83,7 +83,7 @@ A compiler extension for easy multithreading. `#pragma omp parallel for` above a
 A molecule that gets copied by others' replication machinery but contributes nothing itself. Short parasites copy fastest, so in an open soup they out-compete the useful replicators and the system collapses. Compartments are the classic solution: a vesicle overrun by parasites stops growing, while vesicles with working replicators divide.
 
 ### Prefix sum (scan)
-Turning counts into running totals: counts `[3,0,2,5]` become starts `[0,3,3,5]`. In a counting sort it tells each bucket (field cell) where its items begin in the output array. Running it in parallel means each thread sums its own block, a short serial pass adds up the block totals, and then each thread finishes its block.
+Turning counts into running totals: counts `[3,0,2,5]` become starts `[0,3,3,5]`. In a counting sort it tells each bucket (field tile) where its items begin in the output array. Running it in parallel means each thread sums its own block, a short serial pass adds up the block totals, and then each thread finishes its block.
 
 ### Promoter / template recognition
 Real polymerases don't copy just any strand: they bind to a specific start sequence (a promoter). In our model, a replicase copies a template at full rate only if the template's first `tagLen` letters equal its own first letters; other templates copy at `tagMiss`× the rate. Random junk rarely matches (1 in 64 for 3 letters), so replicases mostly copy their own kind. Parasites can still evolve: a mutant that keeps the tag but loses the motif gets copied without copying anything itself.
@@ -112,5 +112,8 @@ Rounding a fractional amount up or down at random, with the probability of round
 ### Template replication
 Copying a chain by pairing complementary units onto it, one by one (A↔U, G↔C in RNA). Copy errors are mutations. In real chemistry this needs a catalyst; in our model, a "replicase" chain.
 
+### Tile
+One square of the world grid (512 × 256 tiles). Each tile holds the N/M/L amounts, light, vent strength and current, and chains interact only with the chains in their own tile. We say *tile* instead of *grid cell* because **cell** is reserved for biological cells (vesicles/protocells, from step 3 on). In code: `FIELD_TILES`, `TILE_PX`, `tileStart`, `TileIndex()`.
+
 ### Upwind scheme
-A way to move a substance with a current on a grid: what crosses a cell face is taken from the cell the flow comes **from** (upstream). It's simple, stable, and never produces negative amounts. The downside is some extra artificial smearing (numerical diffusion), which is harmless in a soup that diffuses anyway.
+A way to move a substance with a current on a grid: what crosses a tile face is taken from the tile the flow comes **from** (upstream). It's simple, stable, and never produces negative amounts. The downside is some extra artificial smearing (numerical diffusion), which is harmless in a soup that diffuses anyway.

@@ -14,7 +14,7 @@
 /* ── Ability registry ────────────────────────────────────────── */
 /* Adding an ability = enum entry + motif row in chain.c + the code that uses it. */
 typedef enum {
-    ABIL_REPLICASE = 0,   /* copies a chain in the same cell */
+    ABIL_REPLICASE = 0,   /* copies a chain in the same tile */
     ABIL_SYNTHASE,        /* converts local monomer into lipid */
     ABIL_STABILIZER,      /* halves own breakage */
     ABIL_COUNT
@@ -33,7 +33,7 @@ typedef struct {
 
 /* Runtime-tunable chain parameters */
 typedef struct {
-    float polyRate;       /* new dimers per cell per second per M² */
+    float polyRate;       /* new dimers per tile per second per M² */
     float elongRate;      /* letters added per chain per second per M unit */
     float breakRate;      /* breaks per bond per second */
     float lightBreak;     /* extra breakage factor at full light (UV damage) */
@@ -46,14 +46,14 @@ typedef struct {
     float stabilizer;     /* breakage multiplier with exact stabilizer */
     float tagLen;         /* template recognition: first N letters must match the replicase's own (0 = off) */
     float tagMiss;        /* copy-rate factor for templates without the matching tag */
-    float jiggle;         /* Brownian step of a 2-letter chain, cells per sqrt(second);
+    float jiggle;         /* Brownian step of a 2-letter chain, tiles per sqrt(second);
                              scaled by sqrt(2/len): bigger molecules move less */
-    float sink;           /* sinking speed, cells per second */
+    float sink;           /* sinking speed, tiles per second */
 } ChainParams;
 
 /* Structure-of-arrays chain storage */
 typedef struct {
-    float    *x, *y;      /* position in field-cell units */
+    float    *x, *y;      /* position in field-tile units */
     uint64_t *seq;
     uint8_t  *len;
     uint8_t  *abil;       /* cached ability qualities (ABIL_Q) */
@@ -77,22 +77,22 @@ typedef struct {
     ChainParams p;
     int         capacity;
     int         count;
-    ChainArrays a;            /* live chains, sorted by cell after commit */
+    ChainArrays a;            /* live chains, sorted by tile after commit */
     ChainArrays b;            /* scratch: sorted copy during react */
 
-    int32_t    *cellStart;    /* [FIELD_CELLS+1] chains of cell c in `a` after commit */
-    int32_t    *sortStart;    /* [FIELD_CELLS+1] same for `b` during react */
-    int32_t    *cellOf;       /* [capacity] scratch for counting sort */
-    int32_t    *sortHist;     /* [sortThreads][FIELD_CELLS] per-thread histograms / offsets */
+    int32_t    *tileStart;    /* [FIELD_TILES+1] chains of tile c in `a` after commit */
+    int32_t    *sortStart;    /* [FIELD_TILES+1] same for `b` during react */
+    int32_t    *tileOf;       /* [capacity] scratch for counting sort */
+    int32_t    *sortHist;     /* [sortThreads][FIELD_TILES] per-thread histograms / offsets */
     int32_t    *sortBlock;    /* [sortThreads+1] per-block sums for the parallel prefix */
-    int32_t    *sortRun;      /* [FIELD_CELLS] per-cell running offsets for the parallel prefix */
+    int32_t    *sortRun;      /* [FIELD_TILES] per-tile running offsets for the parallel prefix */
     int         sortThreads;  /* threads the histograms were sized for */
 
-    /* react → commit scratch (indexed by sorted position in b / by cell) */
+    /* react → commit scratch (indexed by sorted position in b / by tile) */
     uint8_t    *alive;
     uint64_t   *childSeq;
     uint8_t    *childLen;
-    uint8_t    *dimer;        /* per cell: 0 = none, else 0x10 | 4-bit sequence */
+    uint8_t    *dimer;        /* per tile: 0 = none, else 0x10 | 4-bit sequence */
 
     /* per-row scratch */
     int64_t    *rowStats;     /* [FIELD_H][ROW_STATS] */
@@ -117,14 +117,14 @@ void ChainSysDestroy(ChainSys *cs);
 /* Move chains: currents, Brownian jiggle, sinking; walls at surface/floor. Parallel. */
 void ChainMove(ChainSys *cs, const Env *e, uint32_t tick);
 
-/* Sort chains by field cell into the scratch buffer. */
+/* Sort chains by field tile into the scratch buffer. */
 void ChainSort(ChainSys *cs);
 
-/* Per-cell chemistry: polymerization, elongation, breakage, copying, synthesis.
-   Modifies the env fields of each cell. Parallel over rows. */
+/* Per-tile chemistry: polymerization, elongation, breakage, copying, synthesis.
+   Modifies the env fields of each tile. Parallel over rows. */
 void ChainReact(ChainSys *cs, Env *e, uint32_t tick);
 
-/* Write survivors and newborns back in cell order; update stats. */
+/* Write survivors and newborns back in tile order; update stats. */
 void ChainCommit(ChainSys *cs, Env *e, uint32_t tick);
 
 /* Ability bits for a sequence (motif scan, allows one mismatch). */
@@ -143,11 +143,11 @@ uint32_t ChainMotifPositions(uint64_t seq, int len, AbilityId ab, int *quality);
    or 0 if invalid or not within CHAIN_MIN_LEN..CHAIN_MAX_LEN. */
 int ChainParseSeq(const char *text, uint64_t *seq);
 
-/* Seed tool: insert up to `count` copies of `seq` into cell `cell`, paying
-   their letters from that cell's M, then N (matter stays conserved). Keeps
-   the cell order, so the copies are visible immediately. Not per-tick:
+/* Seed tool: insert up to `count` copies of `seq` into tile `tile`, paying
+   their letters from that tile's M, then N (matter stays conserved). Keeps
+   the tile order, so the copies are visible immediately. Not per-tick:
    moves the tail of the chain arrays. Returns the number inserted. */
-int ChainInject(ChainSys *cs, Env *e, int cell, uint64_t seq, int len, int count, uint32_t seed);
+int ChainInject(ChainSys *cs, Env *e, int tile, uint64_t seq, int len, int count, uint32_t seed);
 
 /* Write a sequence as letters into buf (size >= CHAIN_MAX_LEN + 1). */
 void ChainSeqToString(uint64_t seq, int len, char *buf);

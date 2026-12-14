@@ -206,7 +206,7 @@ static void ToolsTab(Lay *L, Simulation *s, UiState *ui) {
         }
         L->py += 24;
         Text(L, L->st->tool == TOOL_INSPECT
-                    ? "Left click: inspect a cell; zoomed in: pick a chain."
+                    ? "Left click: inspect a tile; zoomed in: pick a chain."
                     : "Left click: inject copies of the sequence below.", 10, dim, 15);
 
         /* Seed sequence */
@@ -301,15 +301,15 @@ bool UIMouseCaptured(const UiState *ui, Vector2 mouse) {
 
 void UIWorldClick(UiState *ui, Simulation *s, const SimSettings *st, Vector2 worldPx, float zoom) {
     if (st->tool == TOOL_SEED) {
-        float x = fmodf(worldPx.x / CELL_PX, (float)FIELD_W), y = worldPx.y / CELL_PX;
+        float x = fmodf(worldPx.x / TILE_PX, (float)FIELD_W), y = worldPx.y / TILE_PX;
         if (x < 0.0f) x += FIELD_W;
         if (y < 0.0f || y >= (float)FIELD_H) return;
         uint64_t seq;
         int len = ChainParseSeq(ui->seedText, &seq);
         if (!len) { SetStatus(ui, "Seed: invalid sequence"); return; }
-        int cell = (int)y * FIELD_W + (int)x;
+        int tile = (int)y * FIELD_W + (int)x;
         int want = (int)ui->seedCount;
-        int got = ChainInject(&s->chains, &s->env, cell, seq, len, want, (uint32_t)s->tick ^ 0x5EEDu);
+        int got = ChainInject(&s->chains, &s->env, tile, seq, len, want, (uint32_t)s->tick ^ 0x5EEDu);
         SetStatus(ui, got == want ? TextFormat("Seeded %d at (%d, %d)", got, (int)x, (int)y)
                                   : TextFormat("Seeded %d of %d (not enough matter or capacity)", got, want));
     } else {

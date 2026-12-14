@@ -6,10 +6,10 @@
 
 bool RendererInit(Renderer *r) {
     memset(r, 0, sizeof(*r));
-    r->pixels = malloc(sizeof(Color) * FIELD_CELLS);
+    r->pixels = malloc(sizeof(Color) * FIELD_TILES);
     if (!r->pixels) return false;
     Image img = { r->pixels, FIELD_W, FIELD_H, 1, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8 };
-    memset(r->pixels, 0, sizeof(Color) * FIELD_CELLS);
+    memset(r->pixels, 0, sizeof(Color) * FIELD_TILES);
     r->tex = LoadTextureFromImage(img);
     SetTextureFilter(r->tex, TEXTURE_FILTER_POINT);
     for (int f = 0; f < FIELD_COUNT; f++) r->fieldMax[f] = (float)ENV_INITIAL_NUTRIENT;
@@ -53,7 +53,7 @@ static void FillPixels(Renderer *r, const Simulation *s, int mode) {
             if (l > mx[FIELD_L]) mx[FIELD_L] = l;
 
             float lt = e->light[c], vt = e->vent[c];
-            int   cs0 = cs->cellStart[c], ncs = cs->cellStart[c + 1] - cs0;
+            int   cs0 = cs->tileStart[c], ncs = cs->tileStart[c + 1] - cs0;
             Color px;
             switch (mode) {
             case VIEW_NUTRIENT: { float t = Norm(n, inv[FIELD_N]); px = (Color){ U8(200 * t), U8(150 * t), U8(100 * t), 255 }; } break;
@@ -115,14 +115,14 @@ static void FillPixels(Renderer *r, const Simulation *s, int mode) {
 /* Arrows showing current direction/speed on a coarse lattice */
 static void DrawCurrents(const Env *e, float strength) {
     const int step = 12;
-    const float scale = (float)CELL_PX * step * 0.8f;
+    const float scale = (float)TILE_PX * step * 0.8f;
     for (int y = step / 2; y < FIELD_H; y += step) {
         for (int x = step / 2; x < FIELD_W; x += step) {
             int c = y * FIELD_W + x;
             float u = e->faceE[c], v = e->faceS[c];
             float len = sqrtf(u * u + v * v);
             if (len < 0.02f) continue;
-            Vector2 p = { ((float)x + 0.5f) * CELL_PX, ((float)y + 0.5f) * CELL_PX };
+            Vector2 p = { ((float)x + 0.5f) * TILE_PX, ((float)y + 0.5f) * TILE_PX };
             Vector2 q = { p.x + u * scale, p.y + v * scale };
             unsigned char a = (unsigned char)(80 + 150 * fminf(len * fmaxf(strength, 0.5f) / 3.0f, 1.0f));
             DrawLineV(p, q, (Color){ 220, 240, 255, a });
@@ -148,14 +148,14 @@ Color GlyphColor(uint8_t abil, int len, bool *exact) {
     return (Color){ g, g, g, 255 };
 }
 
-/* Individual chains in the visible cells. Iterates cells column by column
-   (with wrap copies left/right of the world), using the cell-sorted chain
+/* Individual chains in the visible tiles. Iterates tiles column by column
+   (with wrap copies left/right of the world), using the tile-sorted chain
    ranges, so cost is proportional to what is on screen. */
 static void DrawChainGlyphs(const Simulation *s, Camera2D cam, int vpW, int vpH) {
     Vector2 w0 = GetScreenToWorld2D((Vector2){ 0, 0 }, cam);
     Vector2 w1 = GetScreenToWorld2D((Vector2){ (float)vpW, (float)vpH }, cam);
-    int cx0 = (int)floorf(w0.x / CELL_PX) - 1, cx1 = (int)floorf(w1.x / CELL_PX) + 1;
-    int cy0 = (int)floorf(w0.y / CELL_PX) - 1, cy1 = (int)floorf(w1.y / CELL_PX) + 1;
+    int cx0 = (int)floorf(w0.x / TILE_PX) - 1, cx1 = (int)floorf(w1.x / TILE_PX) + 1;
+    int cy0 = (int)floorf(w0.y / TILE_PX) - 1, cy1 = (int)floorf(w1.y / TILE_PX) + 1;
     if (cy0 < 0) cy0 = 0;
     if (cy1 > FIELD_H - 1) cy1 = FIELD_H - 1;
     if (cx1 - cx0 > 3 * FIELD_W) return;
@@ -163,16 +163,16 @@ static void DrawChainGlyphs(const Simulation *s, Camera2D cam, int vpW, int vpH)
     /* Darken the field so glyphs read clearly */
     DrawRectangleRec((Rectangle){ w0.x, w0.y, w1.x - w0.x, w1.y - w0.y }, (Color){ 0, 0, 0, 140 });
 
-    /* Cell grid when cells are large */
-    if (cam.zoom * CELL_PX >= 24.0f) {
+    /* Tile grid when tiles are large */
+    if (cam.zoom * TILE_PX >= 24.0f) {
         Color gc = { 120, 140, 170, 40 };
         float thick = 1.0f / cam.zoom;
         for (int cx = cx0; cx <= cx1 + 1; cx++)
-            DrawLineEx((Vector2){ (float)(cx * CELL_PX), (float)(cy0 * CELL_PX) },
-                       (Vector2){ (float)(cx * CELL_PX), (float)((cy1 + 1) * CELL_PX) }, thick, gc);
+            DrawLineEx((Vector2){ (float)(cx * TILE_PX), (float)(cy0 * TILE_PX) },
+                       (Vector2){ (float)(cx * TILE_PX), (float)((cy1 + 1) * TILE_PX) }, thick, gc);
         for (int cy = cy0; cy <= cy1 + 1; cy++)
-            DrawLineEx((Vector2){ (float)(cx0 * CELL_PX), (float)(cy * CELL_PX) },
-                       (Vector2){ (float)((cx1 + 1) * CELL_PX), (float)(cy * CELL_PX) }, thick, gc);
+            DrawLineEx((Vector2){ (float)(cx0 * TILE_PX), (float)(cy * TILE_PX) },
+                       (Vector2){ (float)((cx1 + 1) * TILE_PX), (float)(cy * TILE_PX) }, thick, gc);
     }
 
     const ChainSys *cs = &s->chains;
@@ -180,15 +180,15 @@ static void DrawChainGlyphs(const Simulation *s, Camera2D cam, int vpW, int vpH)
     int drawn = 0;
     for (int cx = cx0; cx <= cx1; cx++) {
         int wx = ((cx % FIELD_W) + FIELD_W) % FIELD_W;
-        float shift = (float)(cx - wx) * CELL_PX;   /* wrap copy offset */
+        float shift = (float)(cx - wx) * TILE_PX;   /* wrap copy offset */
         for (int cy = cy0; cy <= cy1; cy++) {
             int c = cy * FIELD_W + wx;
-            for (int k = cs->cellStart[c]; k < cs->cellStart[c + 1]; k++) {
+            for (int k = cs->tileStart[c]; k < cs->tileStart[c + 1]; k++) {
                 if (drawn++ >= GLYPH_MAX_COUNT) return;
                 int len = cs->a.len[k];
                 bool exact;
                 Color col = GlyphColor(cs->a.abil[k], len, &exact);
-                Vector2 p = { cs->a.x[k] * CELL_PX + shift, cs->a.y[k] * CELL_PX };
+                Vector2 p = { cs->a.x[k] * TILE_PX + shift, cs->a.y[k] * TILE_PX };
                 float r = GlyphRadius(len);
                 DrawPoly(p, 6, r, 0.0f, col);
                 if (exact) DrawPolyLinesEx(p, 6, r + 2.0f * ringW, 0.0f, ringW, WHITE);
@@ -213,7 +213,7 @@ void RenderWorld(Renderer *r, const Simulation *s, const SimSettings *st, Camera
 
     /* Vent markers on the floor */
     for (int v = 0; v < ENV_VENT_COUNT; v++) {
-        Vector2 p = { ((float)s->env.ventX[v] + 0.5f) * CELL_PX, WORLD_PX_H };
+        Vector2 p = { ((float)s->env.ventX[v] + 0.5f) * TILE_PX, WORLD_PX_H };
         DrawTriangle((Vector2){ p.x - 8, p.y }, (Vector2){ p.x + 8, p.y }, (Vector2){ p.x, p.y - 10 },
                      (Color){ 255, 110, 40, 255 });
     }

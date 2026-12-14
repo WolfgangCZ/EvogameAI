@@ -165,13 +165,13 @@ bool ChainSysCreate(ChainSys *cs, int capacity) {
     size_t n = (size_t)capacity;
 
     bool ok = AllocArrays(&cs->a, n) && AllocArrays(&cs->b, n);
-    cs->cellStart = calloc(FIELD_CELLS + 1, sizeof(int32_t));
-    cs->sortStart = calloc(FIELD_CELLS + 1, sizeof(int32_t));
-    cs->cellOf    = malloc(sizeof(int32_t) * n);
+    cs->tileStart = calloc(FIELD_TILES + 1, sizeof(int32_t));
+    cs->sortStart = calloc(FIELD_TILES + 1, sizeof(int32_t));
+    cs->tileOf    = malloc(sizeof(int32_t) * n);
     cs->alive     = malloc(n);
     cs->childSeq  = malloc(sizeof(uint64_t) * n);
     cs->childLen  = malloc(n);
-    cs->dimer     = malloc(FIELD_CELLS);
+    cs->dimer     = malloc(FIELD_TILES);
     cs->rowStats  = malloc(sizeof(int64_t) * FIELD_H * RS_COUNT);
     cs->rowOut    = malloc(sizeof(int32_t) * (FIELD_H + 1));
 #ifdef _OPENMP
@@ -179,10 +179,10 @@ bool ChainSysCreate(ChainSys *cs, int capacity) {
 #else
     cs->sortThreads = 1;
 #endif
-    cs->sortHist  = malloc(sizeof(int32_t) * FIELD_CELLS * (size_t)cs->sortThreads);
+    cs->sortHist  = malloc(sizeof(int32_t) * FIELD_TILES * (size_t)cs->sortThreads);
     cs->sortBlock = malloc(sizeof(int32_t) * ((size_t)cs->sortThreads + 1));
-    cs->sortRun   = malloc(sizeof(int32_t) * FIELD_CELLS);
-    ok = ok && cs->sortHist && cs->sortBlock && cs->sortRun && cs->cellStart && cs->sortStart && cs->cellOf && cs->alive && cs->childSeq &&
+    cs->sortRun   = malloc(sizeof(int32_t) * FIELD_TILES);
+    ok = ok && cs->sortHist && cs->sortBlock && cs->sortRun && cs->tileStart && cs->sortStart && cs->tileOf && cs->alive && cs->childSeq &&
          cs->childLen && cs->dimer && cs->rowStats && cs->rowOut;
     if (!ok) {
         ChainSysDestroy(cs);
@@ -195,7 +195,7 @@ void ChainSysDestroy(ChainSys *cs) {
     if (!cs) return;
     FreeArrays(&cs->a);
     FreeArrays(&cs->b);
-    free(cs->cellStart); free(cs->sortStart); free(cs->cellOf); free(cs->alive);
+    free(cs->tileStart); free(cs->sortStart); free(cs->tileOf); free(cs->alive);
     free(cs->childSeq); free(cs->childLen); free(cs->dimer); free(cs->rowStats); free(cs->rowOut);
     free(cs->sortHist); free(cs->sortBlock); free(cs->sortRun);
     memset(cs, 0, sizeof(*cs));
@@ -203,35 +203,35 @@ void ChainSysDestroy(ChainSys *cs) {
 
 /* ── Seed tool ───────────────────────────────────────────────── */
 
-int ChainInject(ChainSys *cs, Env *e, int cell, uint64_t seq, int len, int count, uint32_t seed) {
-    assert(cell >= 0 && cell < FIELD_CELLS);
+int ChainInject(ChainSys *cs, Env *e, int tile, uint64_t seq, int len, int count, uint32_t seed) {
+    assert(tile >= 0 && tile < FIELD_TILES);
     int32_t *M = e->field[FIELD_M], *N = e->field[FIELD_N];
     int room = cs->capacity - cs->count;
     if (count > room) count = room;
-    int affordable = (M[cell] + N[cell]) / len;
+    int affordable = (M[tile] + N[tile]) / len;
     if (count > affordable) count = affordable;
     if (count <= 0) return 0;
 
     /* Pay letters: monomer first, then nutrient */
     int need = count * len;
-    int fromM = need < M[cell] ? need : M[cell];
-    M[cell] -= fromM;
-    N[cell] -= need - fromM;
+    int fromM = need < M[tile] ? need : M[tile];
+    M[tile] -= fromM;
+    N[tile] -= need - fromM;
     e->total[FIELD_M] -= fromM;
     e->total[FIELD_N] -= need - fromM;
 
-    /* Open a gap at the end of this cell's range; later cells shift by `count` */
-    int at = cs->cellStart[cell + 1], tail = cs->count - at;
+    /* Open a gap at the end of this tile's range; later tiles shift by `count` */
+    int at = cs->tileStart[tile + 1], tail = cs->count - at;
     ChainArrays *a = &cs->a;
     memmove(a->x + at + count,    a->x + at,    sizeof(float) * (size_t)tail);
     memmove(a->y + at + count,    a->y + at,    sizeof(float) * (size_t)tail);
     memmove(a->seq + at + count,  a->seq + at,  sizeof(uint64_t) * (size_t)tail);
     memmove(a->len + at + count,  a->len + at,  (size_t)tail);
     memmove(a->abil + at + count, a->abil + at, (size_t)tail);
-    for (int c = cell + 1; c <= FIELD_CELLS; c++) cs->cellStart[c] += count;
+    for (int c = tile + 1; c <= FIELD_TILES; c++) cs->tileStart[c] += count;
 
     uint8_t abil = ChainAbilities(seq, len);
-    float cx = (float)(cell % FIELD_W), cy = (float)(cell / FIELD_W);
+    float cx = (float)(tile % FIELD_W), cy = (float)(tile / FIELD_W);
     for (int i = 0; i < count; i++) {
         uint32_t h = Hash32((uint32_t)i, seed, 23u);
         a->x[at + i]    = cx + (float)(h & 0xFFFFu) / 65536.0f;
@@ -251,7 +251,7 @@ int ChainInject(ChainSys *cs, Env *e, int cell, uint64_t seq, int len, int count
 
 /* ── Movement ────────────────────────────────────────────────── */
 
-static inline int CellIndex(float x, float y) {
+static inline int TileIndex(float x, float y) {
     int cx = (int)x, cy = (int)y;
     if (cx < 0) cx = 0; else if (cx >= FIELD_W) cx = FIELD_W - 1;
     if (cy < 0) cy = 0; else if (cy >= FIELD_H) cy = FIELD_H - 1;
@@ -272,7 +272,7 @@ void ChainMove(ChainSys *cs, const Env *e, uint32_t tick) {
 #pragma omp parallel for schedule(static)
     for (i = 0; i < n; i++) {
         float x = a->x[i], y = a->y[i];
-        int c  = CellIndex(x, y);
+        int c  = TileIndex(x, y);
         int cx = c % FIELD_W, cy = c / FIELD_W;
         int cw = cy * FIELD_W + (cx == 0 ? FIELD_W - 1 : cx - 1);
         float u = 0.5f * (e->faceE[c] + e->faceE[cw]);
@@ -295,7 +295,7 @@ void ChainMove(ChainSys *cs, const Env *e, uint32_t tick) {
     }
 }
 
-/* ── Sort (counting sort by cell, a → b) ─────────────────────── */
+/* ── Sort (counting sort by tile, a → b) ─────────────────────── */
 
 static inline void CopyChain(ChainArrays *b, int p, const ChainArrays *a, int i) {
     b->x[p] = a->x[i]; b->y[p] = a->y[i];
@@ -304,25 +304,25 @@ static inline void CopyChain(ChainArrays *b, int p, const ChainArrays *a, int i)
 
 static void ChainSortSerial(ChainSys *cs) {
     int32_t *start = cs->sortStart;
-    memset(start, 0, sizeof(int32_t) * (FIELD_CELLS + 1));
+    memset(start, 0, sizeof(int32_t) * (FIELD_TILES + 1));
     const ChainArrays *a = &cs->a;
     int n = cs->count;
 
     for (int i = 0; i < n; i++) {
-        int c = CellIndex(a->x[i], a->y[i]);
-        cs->cellOf[i] = c;
+        int c = TileIndex(a->x[i], a->y[i]);
+        cs->tileOf[i] = c;
         start[c]++;
     }
-    for (int c = 1; c < FIELD_CELLS; c++) start[c] += start[c - 1];
-    start[FIELD_CELLS] = n;
-    for (int i = n - 1; i >= 0; i--) CopyChain(&cs->b, --start[cs->cellOf[i]], a, i);
+    for (int c = 1; c < FIELD_TILES; c++) start[c] += start[c - 1];
+    start[FIELD_TILES] = n;
+    for (int i = n - 1; i >= 0; i--) CopyChain(&cs->b, --start[cs->tileOf[i]], a, i);
 }
 
 /* Parallel stable counting sort:
-   1. each thread counts the cells of its contiguous slice of chains (own histogram);
-   2. each thread sums a block of cells over all histograms; a serial prefix over
+   1. each thread counts the tiles of its contiguous slice of chains (own histogram);
+   2. each thread sums a block of tiles over all histograms; a serial prefix over
       the few block sums gives each block's base; the block then turns the
-      histograms into write offsets (cell-major, thread-minor = stable order);
+      histograms into write offsets (tile-major, thread-minor = stable order);
    3. each thread scatters its slice using its own offsets.
    Output is identical to the serial sort for any thread count. */
 void ChainSort(ChainSys *cs) {
@@ -344,24 +344,24 @@ void ChainSort(ChainSys *cs) {
         int t = 0, nt = 1;
 #endif
         int lo = (int)((int64_t)n * t / nt), hi = (int)((int64_t)n * (t + 1) / nt);
-        int cLo = (int)((int64_t)FIELD_CELLS * t / nt), cHi = (int)((int64_t)FIELD_CELLS * (t + 1) / nt);
-        int32_t *h = hist + (size_t)t * FIELD_CELLS;
+        int cLo = (int)((int64_t)FIELD_TILES * t / nt), cHi = (int)((int64_t)FIELD_TILES * (t + 1) / nt);
+        int32_t *h = hist + (size_t)t * FIELD_TILES;
 
-        memset(h, 0, sizeof(int32_t) * FIELD_CELLS);
+        memset(h, 0, sizeof(int32_t) * FIELD_TILES);
         for (int i = lo; i < hi; i++) {
-            int c = CellIndex(a->x[i], a->y[i]);
-            cs->cellOf[i] = c;
+            int c = TileIndex(a->x[i], a->y[i]);
+            cs->tileOf[i] = c;
             h[c]++;
         }
 #pragma omp barrier
-        /* Block totals per cell. Loops run thread-outer / cell-inner so each
+        /* Block totals per tile. Loops run thread-outer / tile-inner so each
            histogram is streamed sequentially: the histograms are exactly
-           FIELD_CELLS*4 bytes apart, so a cell-outer loop hits the same cache
+           FIELD_TILES*4 bytes apart, so a tile-outer loop hits the same cache
            set 20 times in a row and thrashes (measured 2.9 ms vs 0.26 ms at 934k chains). */
         int32_t *run = cs->sortRun;
         for (int c = cLo; c < cHi; c++) run[c] = 0;
         for (int tt = 0; tt < nt; tt++) {
-            const int32_t *ht = hist + (size_t)tt * FIELD_CELLS;
+            const int32_t *ht = hist + (size_t)tt * FIELD_TILES;
             for (int c = cLo; c < cHi; c++) run[c] += ht[c];
         }
         int32_t sum = 0;
@@ -373,8 +373,8 @@ void ChainSort(ChainSys *cs) {
             block[0] = 0;
             for (int tt = 0; tt < nt; tt++) block[tt + 1] += block[tt];
         }
-        /* Exclusive prefix: start of each cell; then each thread's write offset
-           inside the cell (cell-major, thread-minor keeps the sort stable). */
+        /* Exclusive prefix: start of each tile; then each thread's write offset
+           inside the tile (tile-major, thread-minor keeps the sort stable). */
         int32_t acc = block[t];
         for (int c = cLo; c < cHi; c++) {
             int32_t v = run[c];
@@ -382,7 +382,7 @@ void ChainSort(ChainSys *cs) {
             acc += v;
         }
         for (int tt = 0; tt < nt; tt++) {
-            int32_t *ht = hist + (size_t)tt * FIELD_CELLS;
+            int32_t *ht = hist + (size_t)tt * FIELD_TILES;
             for (int c = cLo; c < cHi; c++) {
                 int32_t v = ht[c];
                 ht[c] = run[c];
@@ -390,13 +390,13 @@ void ChainSort(ChainSys *cs) {
             }
         }
 #pragma omp barrier
-        for (int i = lo; i < hi; i++) CopyChain(b, h[cs->cellOf[i]]++, a, i);
+        for (int i = lo; i < hi; i++) CopyChain(b, h[cs->tileOf[i]]++, a, i);
     }
-    start[FIELD_CELLS] = n;
+    start[FIELD_TILES] = n;
 }
 
-/* ── Reactions (per cell, parallel over rows) ────────────────── */
-/* Each cell touches only its own chains (contiguous in b) and its own field
+/* ── Reactions (per tile, parallel over rows) ────────────────── */
+/* Each tile touches only its own chains (contiguous in b) and its own field
    values, so rows can run in parallel without races. Births are limited by a
    per-row budget so the total never exceeds capacity. */
 
@@ -514,7 +514,7 @@ void ChainReact(ChainSys *cs, Env *e, uint32_t tick) {
                     rs[RS_SYNTH]++;
                 }
 
-                /* Replicase: copy a random chain of this cell (maybe itself) */
+                /* Replicase: copy a random chain of this tile (maybe itself) */
                 uint32_t qr = ABIL_Q(abil, ABIL_REPLICASE);
                 if (qr) {
                     int t  = s + RngInt(&r, 0, end - s - 1);
@@ -555,7 +555,7 @@ void ChainReact(ChainSys *cs, Env *e, uint32_t tick) {
     }
 }
 
-/* ── Commit (b + births → a, in cell order) ──────────────────── */
+/* ── Commit (b + births → a, in tile order) ──────────────────── */
 
 static inline void WriteChain(ChainArrays *a, int o, float x, float y, uint64_t seq, int len,
                               uint8_t abil, int64_t *rs) {
@@ -587,13 +587,13 @@ void ChainCommit(ChainSys *cs, Env *e, uint32_t tick) {
         int o = cs->rowOut[y];
         for (int x = 0; x < FIELD_W; x++) {
             int c = y * FIELD_W + x;
-            cs->cellStart[c] = o;
+            cs->tileStart[c] = o;
             for (int k = cs->sortStart[c]; k < cs->sortStart[c + 1]; k++) {
                 if (cs->alive[k]) {
                     WriteChain(a, o++, b->x[k], b->y[k], b->seq[k], b->len[k], b->abil[k], rs);
                 }
                 if (cs->childLen[k]) {
-                    /* Child appears next to its parent, kept inside the same cell */
+                    /* Child appears next to its parent, kept inside the same tile */
                     uint32_t h = Hash32((uint32_t)k, tick, 17u);
                     float cx = (float)x, cy = (float)y;
                     float nx = b->x[k] + ((float)(h & 0xFFu) / 255.0f - 0.5f) * 0.4f;
@@ -614,7 +614,7 @@ void ChainCommit(ChainSys *cs, Env *e, uint32_t tick) {
         }
         assert(o == cs->rowOut[y + 1]);
     }
-    cs->cellStart[FIELD_CELLS] = total;
+    cs->tileStart[FIELD_TILES] = total;
     cs->count = total;
 
     /* Reduce row stats (fixed order) */

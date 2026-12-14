@@ -137,18 +137,18 @@ Creature/NN simulation replaced (last version: commit `b2dbd8f`). Design: [DESIG
 
 ## Step 1 — Environment ✅
 User manual test (2026-12-14): window runs, views and currents work.
-- Side-view water column, 512×256 field grid (131k cells): wraps horizontally, walls at surface and floor
-- Integer fields N (nutrient), M (monomer), L (lipid); 256 units of N per cell at start (33.5M total)
+- Side-view water column, 512×256 field grid (131k tiles): wraps horizontally, walls at surface and floor
+- Integer fields N (nutrient), M (monomer), L (lipid); 256 units of N per tile at start (33.5M total)
 - Static maps: light (exponential with depth × horizontal variation), 4 floor vents (Gaussian), currents from a stream function (rising vent plumes + background circulation, divergence-free by construction, no flow through walls)
 - Transport: diffusion + upwind currents, two passes per field, integer amounts with stochastic rounding; **conserves matter exactly**
 - Reaction registry (`EnvReaction` table): light N→M, vent N→M, vent N→L, decay M→N, L→N; energy in/out tracked
-- Counter-based hash RNG (`Hash32(cell, tick, salt)`): parallel and deterministic
+- Counter-based hash RNG (`Hash32(tile, tick, salt)`): parallel and deterministic
 - Render: field texture (5 view modes), vent markers, current arrows, wrap shown left/right
 - UI: totals, conservation status, energy flow, perf, sliders for every parameter, charts
 - `--bench`: per-phase timing + conservation check
 
 **Verification (dev machine, 20 threads, Release)**
-- 0.70 ms/tick (transport 0.54, react 0.15) → ~1,400 ticks/s for 131k cells
+- 0.70 ms/tick (transport 0.54, react 0.15) → ~1,400 ticks/s for 131k tiles
 - Matter conservation: worst error 0 over 32,000 ticks
 - Equilibrium: after ~530 s of sim time, energy in 133.7k/s ≈ out 132.2k/s; N 79%, M 19%, L 1.2%
 
@@ -159,8 +159,8 @@ User manual test (2026-12-14): window runs, views and currents work.
 ## Step 2 — Chains ⏳ awaiting user test
 - `chain.c`: SoA chains (position, 64-bit sequence of up to 32 letters A–D, length, cached ability bits), capacity `--chains N` (default 2M)
 - Motif registry: Replicase `ACDBBAC` (7), Synthase `DCCABD` (6), Stabilizer `BDADB` (5); exact match = full strength, one mismatch = half (D5); scanned once per sequence change with bit ops
-- Per tick: move (current + jiggle + sink) → counting sort by cell → per-cell react (parallel by rows, no races) → commit in cell order (deterministic)
-- React: spontaneous dimers (∝ M²), elongation (∝ M), breakage (∝ bonds, more in light, less with stabilizer), synthase M→L, replicase copies a random chain in its cell (prob ∝ 1/length; self-copy ×0.1 (D3)), per-letter mutation
+- Per tick: move (current + jiggle + sink) → counting sort by tile → per-tile react (parallel by rows, no races) → commit in tile order (deterministic)
+- React: spontaneous dimers (∝ M²), elongation (∝ M), breakage (∝ bonds, more in light, less with stabilizer), synthase M→L, replicase copies a random chain in its tile (prob ∝ 1/length; self-copy ×0.1 (D3)), per-letter mutation
 - Births are limited by a per-row budget so capacity is never exceeded; blocked births keep matter in the field
 - Matter check now covers fields + chain letters
 - UI: WORLD / CHAINS tabs, chain stats per ability, log-scale sliders, charts (chains, replicase count, copies of replicases vs others); view 6 = chain density colored by ability
@@ -214,9 +214,9 @@ Matter conservation OK in all runs.
 - **Parameter registry** (`params.c`): one table (name, label, group, range, log/int) drives the UI sliders, `--set`, and presets. New parameter = struct field + one row
 - **Panel**: fixed header (stats, perf, controls), scrollable tab content (mouse wheel, scrollbar), collapsible sections; tabs WORLD / CHAINS / TOOLS
 - **Charts**: chains, average length, motif counts per ability, exact replicases, copies rep vs other (plus the world charts)
-- **Zoom-in glyphs** (zoom ≥ 5×): each chain drawn as a hexagon, size = length, colour = ability (dim = one mismatch), white ring = exact motif; field darkened, cell grid at ≥ 8×; only visible cells, max 80k glyphs/frame
-- **Inspector** (left click, tool INSPECT / key I): floating draggable window with the cell's N/M/L, light, vent, current, scrollable chain list with motif letters coloured; click a glyph or a row to select a chain; it is followed while the sim runs (by identical sequence nearby) and marked in the world; "LOST" when it breaks, frays, grows or mutates. ESC closes
-- **Seed tool** (TOOLS tab / key S): type a sequence (default `ACDBBACBDADB` = replicase + stabilizer), set copies, click in the world; letters are paid from the cell's M then N, so matter stays conserved
+- **Zoom-in glyphs** (zoom ≥ 5×): each chain drawn as a hexagon, size = length, colour = ability (dim = one mismatch), white ring = exact motif; field darkened, tile grid at ≥ 8×; only visible tiles, max 80k glyphs/frame
+- **Inspector** (left click, tool INSPECT / key I): floating draggable window with the tile's N/M/L, light, vent, current, scrollable chain list with motif letters coloured; click a glyph or a row to select a chain; it is followed while the sim runs (by identical sequence nearby) and marked in the world; "LOST" when it breaks, frays, grows or mutates. ESC closes
+- **Seed tool** (TOOLS tab / key S): type a sequence (default `ACDBBACBDADB` = replicase + stabilizer), set copies, click in the world; letters are paid from the tile's M then N, so matter stays conserved
 - **Presets**: save/load `presets/<name>.txt` (name=value lines), list of saved presets, Defaults button; `--preset FILE` on the command line
 - Text fields block keyboard shortcuts while editing
 

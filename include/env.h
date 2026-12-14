@@ -5,7 +5,7 @@
 #include "config.h"
 
 /* ── Field registry ──────────────────────────────────────────── */
-/* Each field is an integer amount of matter per grid cell.
+/* Each field is an integer amount of matter per grid tile.
    Adding a field = add an enum entry + a row in FieldInfo defaults. */
 typedef enum {
     FIELD_N = 0,   /* inert nutrient */
@@ -22,7 +22,7 @@ typedef enum {
 } RateSource;
 
 /* ── Environmental reaction registry ─────────────────────────── */
-/* Moves matter between two fields in the same cell.
+/* Moves matter between two fields in the same tile.
    energy: +1 = activation (energy enters), -1 = decay (energy lost as heat). */
 typedef struct {
     const char *name;
@@ -46,7 +46,7 @@ typedef enum {
 typedef struct {
     float       lightIntensity;           /* multiplies the light map */
     float       ventIntensity;            /* multiplies the vent map */
-    float       currentStrength;          /* max current speed, cells per second */
+    float       currentStrength;          /* max current speed, tiles per second */
     float       diffusion[FIELD_COUNT];   /* fraction sent to each neighbor per second */
     EnvReaction reactions[RX_COUNT];
 } EnvParams;
@@ -55,14 +55,14 @@ typedef struct {
 typedef struct {
     EnvParams p;
 
-    int32_t *field[FIELD_COUNT];   /* [FIELD_CELLS] matter amounts */
+    int32_t *field[FIELD_COUNT];   /* [FIELD_TILES] matter amounts */
     int32_t *out[4];               /* transport scratch: amount sent E, W, N, S */
 
     /* Static maps (built once from the seed) */
-    float   *light;      /* [FIELD_CELLS] 0..1, surface-lit, fades with depth */
-    float   *vent;       /* [FIELD_CELLS] 0..1, vent source strength */
-    float   *faceE;      /* [FIELD_CELLS] flow through east face, cells/s at strength 1 */
-    float   *faceS;      /* [FIELD_CELLS] flow through south (lower) face */
+    float   *light;      /* [FIELD_TILES] 0..1, surface-lit, fades with depth */
+    float   *vent;       /* [FIELD_TILES] 0..1, vent source strength */
+    float   *faceE;      /* [FIELD_TILES] flow through east face, tiles/s at strength 1 */
+    float   *faceS;      /* [FIELD_TILES] flow through south (lower) face */
     int      ventX[ENV_VENT_COUNT];
 
     /* Statistics (updated every tick) */

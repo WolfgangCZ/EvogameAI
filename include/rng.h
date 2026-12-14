@@ -40,7 +40,7 @@ static inline int RngInt(Rng *r, int lo, int hi) {
 
 /* ── Counter-based randomness ─────────────────────────────────── */
 /* A pure function of its inputs: the same (a,b,c) always gives the same bits.
-   Used in parallel per-cell passes (key = cell, tick, salt): no shared state,
+   Used in parallel per-tile passes (key = tile, tick, salt): no shared state,
    deterministic regardless of thread count. */
 static inline uint32_t Hash32(uint32_t a, uint32_t b, uint32_t c) {
     uint32_t h = a * 0x9E3779B1u;

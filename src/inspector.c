@@ -21,7 +21,7 @@ void InspectorInit(Inspector *in) {
     in->win = (Rectangle){ 12, 40, INSP_W, INSP_H };
 }
 
-/* Wrap-aware squared distance in cells */
+/* Wrap-aware squared distance in tiles */
 static float Dist2(float ax, float ay, float bx, float by) {
     float dx = ax - bx;
     if (dx >  FIELD_W * 0.5f) dx -= FIELD_W;
@@ -30,7 +30,7 @@ static float Dist2(float ax, float ay, float bx, float by) {
     return dx * dx + dy * dy;
 }
 
-/* Nearest chain around (x, y) within `radius` cells of search; optionally only
+/* Nearest chain around (x, y) within `radius` tiles of search; optionally only
    chains with the given sequence. Returns its index in the chain arrays or -1. */
 static int FindChain(const ChainSys *cs, float x, float y, int radius, float maxD2,
                      bool matchSeq, uint64_t seq, int len) {
@@ -42,7 +42,7 @@ static int FindChain(const ChainSys *cs, float x, float y, int radius, float max
         for (int dx = -radius; dx <= radius; dx++) {
             int xx = ((cx + dx) % FIELD_W + FIELD_W) % FIELD_W;
             int c = yy * FIELD_W + xx;
-            for (int k = cs->cellStart[c]; k < cs->cellStart[c + 1]; k++) {
+            for (int k = cs->tileStart[c]; k < cs->tileStart[c + 1]; k++) {
                 if (matchSeq && (cs->a.len[k] != len || cs->a.seq[k] != seq)) continue;
                 float d2 = Dist2(cs->a.x[k], cs->a.y[k], x, y);
                 if (d2 < bestD2) { bestD2 = d2; best = k; }
@@ -62,21 +62,21 @@ static void SelectChain(Inspector *in, const ChainSys *cs, int k) {
 }
 
 void InspectorPick(Inspector *in, const Simulation *s, Vector2 worldPx, float zoom) {
-    float x = worldPx.x / CELL_PX, y = worldPx.y / CELL_PX;
+    float x = worldPx.x / TILE_PX, y = worldPx.y / TILE_PX;
     if (y < 0.0f || y >= (float)FIELD_H) return;
     x = fmodf(x, (float)FIELD_W);
     if (x < 0.0f) x += FIELD_W;
 
     in->open       = true;
-    in->cell       = (int)y * FIELD_W + (int)x;
+    in->tile       = (int)y * FIELD_W + (int)x;
     in->hasChain   = false;
     in->lost       = false;
     in->listScroll = 0;
     in->lastTick   = s->tick;
 
     if (zoom >= GLYPH_MIN_ZOOM) {
-        /* Click tolerance: the largest glyph plus a few screen pixels, in cells */
-        float tol = (GlyphRadius(CHAIN_MAX_LEN) + 4.0f / zoom) / CELL_PX;
+        /* Click tolerance: the largest glyph plus a few screen pixels, in tiles */
+        float tol = (GlyphRadius(CHAIN_MAX_LEN) + 4.0f / zoom) / TILE_PX;
         int k = FindChain(&s->chains, x, y, 1, tol * tol, false, 0, 0);
         if (k >= 0) {
             /* Prefer a chain whose glyph actually contains the click */
@@ -99,7 +99,7 @@ void InspectorFollow(Inspector *in, const Simulation *s) {
     if (k < 0) { in->lost = true; return; }
     in->x = s->chains.a.x[k];
     in->y = s->chains.a.y[k];
-    in->cell = (int)in->y * FIELD_W + (int)in->x;
+    in->tile = (int)in->y * FIELD_W + (int)in->x;
 }
 
 bool InspectorHovered(const Inspector *in, Vector2 mouse) {
@@ -161,28 +161,28 @@ void InspectorDraw(Inspector *in, const Simulation *s) {
 
     const Env *e = &s->env;
     const ChainSys *cs = &s->chains;
-    int cx = in->cell % FIELD_W, cy = in->cell / FIELD_W;
-    if (GuiWindowBox(in->win, TextFormat("Cell (%d, %d)  depth %.0f%%", cx, cy, 100.0f * cy / (FIELD_H - 1)))) {
+    int cx = in->tile % FIELD_W, cy = in->tile / FIELD_W;
+    if (GuiWindowBox(in->win, TextFormat("Tile (%d, %d)  depth %.0f%%", cx, cy, 100.0f * cy / (FIELD_H - 1)))) {
         in->open = false;
         return;
     }
 
     int px = (int)in->win.x + 8, py = (int)in->win.y + INSP_TITLE_H + 6;
     const Color txt = { 200, 205, 215, 255 }, dim = { 140, 150, 165, 255 };
-    int c = in->cell;
+    int c = in->tile;
     int cw = cy * FIELD_W + (cx == 0 ? FIELD_W - 1 : cx - 1);
     float u = 0.5f * (e->faceE[c] + e->faceE[cw]) * e->p.currentStrength;
     float v = 0.5f * (e->faceS[c] + (cy > 0 ? e->faceS[c - FIELD_W] : 0.0f)) * e->p.currentStrength;
 
     DrawText(TextFormat("N %d   M %d   L %d", e->field[FIELD_N][c], e->field[FIELD_M][c], e->field[FIELD_L][c]),
              px, py, 10, txt); py += INSP_ROW_H;
-    DrawText(TextFormat("light %.2f   vent %.2f   current (%+.2f, %+.2f) cells/s",
+    DrawText(TextFormat("light %.2f   vent %.2f   current (%+.2f, %+.2f) tiles/s",
                         e->light[c] * e->p.lightIntensity, e->vent[c] * e->p.ventIntensity, u, v),
              px, py, 10, dim); py += INSP_ROW_H + 4;
 
-    /* Chain list of this cell */
-    int k0 = cs->cellStart[c], n = cs->cellStart[c + 1] - k0;
-    DrawText(TextFormat("Chains in cell: %d   (click a row to select)", n), px, py, 10, txt);
+    /* Chain list of this tile */
+    int k0 = cs->tileStart[c], n = cs->tileStart[c + 1] - k0;
+    DrawText(TextFormat("Chains in tile: %d   (click a row to select)", n), px, py, 10, txt);
     py += INSP_ROW_H + 2;
     Rectangle list = { (float)px - 2, (float)py - 1, in->win.width - 12, INSP_ROWS * INSP_ROW_H + 2 };
     DrawRectangleRec(list, (Color){ 12, 14, 22, 255 });
@@ -246,13 +246,13 @@ void InspectorDraw(Inspector *in, const Simulation *s) {
 void InspectorDrawWorld(const Inspector *in, Camera2D cam) {
     if (!in->open) return;
     float w = 2.0f / cam.zoom;
-    int cx = in->cell % FIELD_W, cy = in->cell / FIELD_W;
+    int cx = in->tile % FIELD_W, cy = in->tile / FIELD_W;
     for (int k = -1; k <= 1; k++) {   /* also on the wrap copies */
-        float off = (float)k * FIELD_W * CELL_PX;
-        DrawRectangleLinesEx((Rectangle){ cx * CELL_PX + off, (float)(cy * CELL_PX), CELL_PX, CELL_PX },
+        float off = (float)k * FIELD_W * TILE_PX;
+        DrawRectangleLinesEx((Rectangle){ cx * TILE_PX + off, (float)(cy * TILE_PX), TILE_PX, TILE_PX },
                              w, (Color){ 255, 255, 255, 200 });
         if (in->hasChain && !in->lost) {
-            Vector2 p = { in->x * CELL_PX + off, in->y * CELL_PX };
+            Vector2 p = { in->x * TILE_PX + off, in->y * TILE_PX };
             float r = GlyphRadius(in->len) + 6.0f / cam.zoom;
             DrawRing(p, r, r + w, 0.0f, 360.0f, 24, (Color){ 120, 255, 160, 255 });
             /* A marker that stays visible when zoomed out */

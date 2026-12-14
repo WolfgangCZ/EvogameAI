@@ -5,7 +5,8 @@ This is a reference for the **current** state: what kinds of things exist, and t
 ---
 
 ## 1. The world
-- It's a **side view of a water column**, 512 × 256 grid cells (131,072 cells). Row 0 is the surface and the bottom row is the floor.
+- **Terminology:** a square of the grid is a **tile**. The word **cell** is reserved for biological cells (vesicles and protocells, from step 3 on).
+- It's a **side view of a water column**, 512 × 256 grid tiles (131,072 tiles). Row 0 is the surface and the bottom row is the floor.
 - The left and right edges **wrap around**: leaving on the right brings you back on the left. The surface and floor are walls.
 - **Light** comes from the surface and fades with depth (e-folding depth = 20 % of the height). Its strength also varies along the surface, so there are brighter and darker patches. (`light`)
 - Four **hydrothermal vents** sit on the floor as hot spots. (`vents`)
@@ -13,7 +14,7 @@ This is a reference for the **current** state: what kinds of things exist, and t
 - Time advances in fixed steps of 1/60 s, called ticks.
 
 ## 2. Matter: three fields
-Each cell holds whole-number amounts of three substances. There are 256 units of matter per cell at the start, all of it as N.
+Each tile holds whole-number amounts of three substances. There are 256 units of matter per tile at the start, all of it as N.
 
 | Field | Meaning | Spreads by diffusion (`diffN/M/L`) |
 |---|---|---|
@@ -25,7 +26,7 @@ Each cell holds whole-number amounts of three substances. There are 256 units of
 - **Total matter is conserved exactly**: N + M + L plus the letters stored in chains never changes. The UI shows "Matter conserved: OK", and the benchmark stops with exit code 3 if it is ever broken.
 
 ## 3. Energy: light and vents in, heat out
-Energy is never stored as its own number. It is **the activated matter (M and L)**. These reactions run in every cell:
+Energy is never stored as its own number. It is **the activated matter (M and L)**. These reactions run in every tile:
 
 | Reaction | Where | Base rate /s | Energy |
 |---|---|---|---|
@@ -43,14 +44,14 @@ So energy flows from light and vents into activated matter and then out as decay
 A chain is an RNA-like molecule: a sequence of **2 to 32 letters** from {A, B, C, D}.
 - **Storage:** position (x, y), sequence (2 bits per letter packed into one 64-bit number), length, and its abilities, which are cached and recomputed only when the sequence changes.
 - **Capacity:** 2M chains by default (`--chains N`). Births that would go over the limit are blocked, and the matter stays in the field.
-- **Interaction range:** a chain only interacts with its own grid cell (its local monomer and the other chains in that cell).
+- **Interaction range:** a chain only interacts with its own grid tile (its local monomer and the other chains in that tile).
 
 #### Abilities come from motifs
 An ability exists when a short letter pattern (a **motif**) appears anywhere in the sequence:
 
 | Ability | Motif | Effect | Exact match | One wrong letter |
 |---|---|---|---|---|
-| **Replicase** | `ACDBBAC` (7 letters) | Copies chains in its cell | full rate | half rate |
+| **Replicase** | `ACDBBAC` (7 letters) | Copies chains in its tile | full rate | half rate |
 | **Synthase** | `DCCABD` (6 letters) | Turns local M into L | 1 per second (`synth`) | half |
 | **Stabilizer** | `BDADB` (5 letters) | Protects the chain from breaking and fraying | × `stabilizer` 0.5 | × 0.75 |
 
@@ -61,8 +62,8 @@ At most one of the "change" events (break or fray) happens to a chain per tick.
 
 | Event | Rule | Parameter (default) |
 |---|---|---|
-| **Formation** | Two M in a cell join into a new random 2-letter chain. Rate ∝ M², so it happens only where monomer is dense | `form` 4e-7 |
-| **Growth** | The chain adds one random letter, taken from the cell's M. Rate ∝ local M | `grow` 1.5e-4 |
+| **Formation** | Two M in a tile join into a new random 2-letter chain. Rate ∝ M², so it happens only where monomer is dense | `form` 4e-7 |
+| **Growth** | The chain adds one random letter, taken from the tile's M. Rate ∝ local M | `grow` 1.5e-4 |
 | **Breakage** | A random bond breaks, giving two chains. Chance ∝ number of bonds; stronger in light (UV damage). Pieces shorter than 2 letters dissolve into N | `break` 0.002, `uvBreak` 1.0 |
 | **Fraying** | One end letter falls off and becomes N. This is a constant loss, while growth depends on M, so chains survive only in monomer-rich zones | `fray` 0.008 |
 | **Copying** (replicase only) | See below | `copy` 5 |
@@ -70,13 +71,13 @@ At most one of the "change" events (break or fray) happens to a chain per tick.
 | **Movement** | Carried by the current, plus a random Brownian jiggle. Longer chains jiggle less (step ∝ √(2/length)). Optional sinking | `jiggle` 0.5, `sink` 0 |
 
 #### Copying in detail (how replication and evolution happen)
-1. A replicase picks a **random chain in its own cell** as the template. It may pick itself.
+1. A replicase picks a **random chain in its own tile** as the template. It may pick itself.
 2. Copy chance per second = `copy` ÷ template length.
    - Short templates copy faster.
    - A one-mismatch replicase copies at half rate.
    - Copying itself is reduced × `selfCopy` (0.1).
 3. **Template recognition:** the template must start with the same first `tagLen` (3) letters as the replicase. If it doesn't, the rate is × `tagMiss` (0.05). This way a replicase mostly copies its own kind, the way real polymerases bind a start sequence.
-4. The copy needs as many M in the cell as it has letters. The new chain appears right next to the parent.
+4. The copy needs as many M in the tile as it has letters. The new chain appears right next to the parent.
 5. **Mutation:** each copied letter has a `mutation` (1 %) chance to become a random letter. Mutations can create new motifs, break existing ones, or produce **parasites**: chains that keep the tag but lost the replicase motif, so they get copied without copying anything themselves.
 
 #### What this produces (default parameters)
@@ -88,8 +89,8 @@ At most one of the "change" events (break or fray) happens to a chain per tick.
 ## 5. Tools (what you can do to the world)
 | Tool | What it does |
 |---|---|
-| **Inspect** (key I, left click) | Shows a cell's fields, light, vent and current, and its chains with motif letters coloured. When zoomed in, selects one chain and follows it until it changes |
-| **Seed** (key S, left click) | Injects copies of a typed sequence. Their letters are taken from that cell's M, then N, so matter stays conserved |
+| **Inspect** (key I, left click) | Shows a tile's fields, light, vent and current, and its chains with motif letters coloured. When zoomed in, selects one chain and follows it until it changes |
+| **Seed** (key S, left click) | Injects copies of a typed sequence. Their letters are taken from that tile's M, then N, so matter stays conserved |
 | **Presets** | Save and load all parameters (`presets/<name>.txt`, `--preset FILE`) |
 | **Sliders** | Every parameter above can be changed live |
 

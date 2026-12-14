@@ -43,7 +43,7 @@ Prints the parameters, ms/tick per phase, the matter totals, chain statistics, t
 | SPACE | Pause / resume |
 | 1–6 | View: mix, nutrient, monomer, lipid, environment (light / vents / current speed), chains (white = plain, red = replicase, yellow = synthase, blue = stabilizer) |
 | C | Current arrows |
-| Left click | Tool INSPECT (I): open the inspector for a cell; zoomed in ≥ 5×: select a chain. Tool SEED (S): inject the seed sequence |
+| Left click | Tool INSPECT (I): open the inspector for a tile; zoomed in ≥ 5×: select a chain. Tool SEED (S): inject the seed sequence |
 | ESC | Close the inspector |
 | T | Turbo (as many ticks as fit in a frame) |
 | R | Toggle world rendering |
@@ -57,11 +57,11 @@ Zoom in to 5× or more to see individual chains: size = length, red replicase, y
 | Module | Responsibility |
 |---|---|
 | `env.c` | Fields (N, M, L), light/vent/current maps, transport (diffusion + currents), reactions, stats |
-| `chain.c` | Chains: motif registry, movement, parallel counting sort by cell, chemistry (formation, growth, breakage, copying, synthesis), commit |
+| `chain.c` | Chains: motif registry, movement, parallel counting sort by tile, chemistry (formation, growth, breakage, copying, synthesis), commit |
 | `sim.c` | Tick pipeline, per-phase profiling, history |
 | `params.c` | Parameter registry: UI sliders, `--set`, presets |
 | `inspector.c` | Click inspector window, chain selection and following |
-| `render.c` | Field view as a texture (one pixel per cell), chain glyphs when zoomed in, current arrows |
+| `render.c` | Field view as a texture (one pixel per tile), chain glyphs when zoomed in, current arrows |
 | `ui.c` | Panel: header, scrollable tabs, collapsible sections, sliders from the registry, charts, tools, presets |
 | `bench.c` | Headless benchmark |
 | `rng.h`, `timer.c` | Explicit-state RNG + counter-based hash, high-resolution timer |

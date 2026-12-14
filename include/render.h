@@ -5,10 +5,10 @@
 #include "sim.h"
 #include "settings.h"
 
-/* GPU texture + CPU pixel buffer for the field view (one pixel per field cell) */
+/* GPU texture + CPU pixel buffer for the field view (one pixel per field tile) */
 typedef struct {
     Texture2D tex;
-    Color    *pixels;               /* [FIELD_CELLS] */
+    Color    *pixels;               /* [FIELD_TILES] */
     float     fieldMax[FIELD_COUNT];/* per-field normalization (from previous frame) */
 } Renderer;
 
@@ -19,17 +19,17 @@ bool RendererInit(Renderer *r);
 void RendererFree(Renderer *r);
 
 /* World size in render units (pixels at zoom 1) */
-#define WORLD_PX_W ((float)(FIELD_W * CELL_PX))
-#define WORLD_PX_H ((float)(FIELD_H * CELL_PX))
+#define WORLD_PX_W ((float)(FIELD_W * TILE_PX))
+#define WORLD_PX_H ((float)(FIELD_H * TILE_PX))
 
-/* Zoom at which individual chains are drawn as glyphs (a cell is then
-   GLYPH_MIN_ZOOM * CELL_PX screen pixels wide). */
+/* Zoom at which individual chains are drawn as glyphs (a tile is then
+   GLYPH_MIN_ZOOM * TILE_PX screen pixels wide). */
 #define GLYPH_MIN_ZOOM   5.0f
 #define GLYPH_MAX_COUNT  80000   /* per frame; beyond this glyphs are skipped */
 
 /* Glyph radius in world units for a chain of `len` letters (area ~ length). */
 static inline float GlyphRadius(int len) {
-    return (float)CELL_PX * (0.05f + 0.022f * (float)len);
+    return (float)TILE_PX * (0.05f + 0.022f * (float)len);
 }
 
 /* Glyph colour: replicase red, synthase yellow, stabilizer blue, plain grey;

@@ -15,7 +15,7 @@ typedef enum {
 
 /* What a left click in the world does */
 typedef enum {
-    TOOL_INSPECT = 0,     /* select a cell / chain and show the inspector */
+    TOOL_INSPECT = 0,     /* select a tile / chain and show the inspector */
     TOOL_SEED,            /* inject copies of the seed sequence */
     TOOL_COUNT
 } Tool;

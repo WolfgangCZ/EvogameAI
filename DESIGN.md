@@ -20,7 +20,7 @@ Simulate, in a simplified but recognizable way, how life could arise **by accide
 | D6 | **Adhesive** motif exists from the start, just rare |
 
 ## World
-- 2D **side view** of a water column, divided into a **field grid** (`FIELD_W × FIELD_H` cells). Wraps horizontally; top (surface) and bottom (floor) are walls.
+- 2D **side view** of a water column, divided into a **field grid** (`FIELD_W × FIELD_H` tiles). Wraps horizontally; top (surface) and bottom (floor) are walls.
 - **Water:** fields diffuse and are carried by a static, divergence-free current field: warm plumes rise above vents and return elsewhere, plus slow background circulation. Particles (later) drift with the current, jiggle randomly and slowly sink.
 - **Light:** enters at the surface and fades exponentially with depth, with horizontal variation (brighter and darker stretches). Light drives monomer activation, and (later) slightly increases chain breakage.
 - **Hydrothermal vents:** a few sources on the floor. Vents activate nutrient into monomer **and** produce lipid (fatty acids). This is where membranes come from.
@@ -42,11 +42,11 @@ A debug invariant checks every tick that `ΣN + ΣM + ΣL + Σ(chain letters) + 
 ## Representations (performance shortcuts)
 | Thing | Representation |
 |---|---|
-| N, M, L | Integer concentration fields on the grid; transport and reactions are parallel per-cell passes, so cost is independent of molecule count |
+| N, M, L | Integer concentration fields on the grid; transport and reactions are parallel per-tile passes, so cost is independent of molecule count |
 | Light, vents, current | Static maps, precomputed once |
 | Chain (RNA-like) | Particle: position + up to 32 letters (2 bits each) in a `uint64` + length |
 | Vesicle | Circle entity: lipid amount + small list of contained chains |
-| Randomness in field passes | Counter-based hash of (cell, tick, salt): parallel-safe and deterministic |
+| Randomness in field passes | Counter-based hash of (tile, tick, salt): parallel-safe and deterministic |
 
 ## Chains and function (step 2)
 - Activated monomer spontaneously polymerizes into short random chains (rate ∝ local M²).
@@ -112,8 +112,8 @@ Arising spontaneously at our scale is unlikely without help. The plan is to make
 1. **Environment:** N/M/L fields, light patches, vents, diffusion + currents, activation/decay, conservation invariant, field visualization, benchmark.
 2. **Chains:** polymerization, breakage, motif functions, replicase copying with mutation. Replicators vs parasites.
 2b. **GUI:** extend raygui (pure C): tabs, scrollable/collapsible parameter groups, inspector for a selected chain/vesicle, ability/population charts, parameter presets, seed tool.
-    - **Zoom-in detail (LOD):** above a zoom threshold, draw individual chains in the visible cells as glyphs (dot sized by length, coloured by strongest ability, ring for exact motif), later vesicles as circles with their contents. Only visible cells are drawn, so cost scales with the view, not the world.
-    - **Click inspector:** clicking a field cell opens a floating window with that cell's N/M/L, light, vent, current, and its chains listed (sequence letters with motifs highlighted, length, abilities). Clicking a chain glyph selects it; the selection is followed (by sequence match in its cell) and can be pinned.
+    - **Zoom-in detail (LOD):** above a zoom threshold, draw individual chains in the visible tiles as glyphs (dot sized by length, coloured by strongest ability, ring for exact motif), later vesicles as circles with their contents. Only visible tiles are drawn, so cost scales with the view, not the world.
+    - **Click inspector:** clicking a field tile opens a floating window with that tile's N/M/L, light, vent, current, and its chains listed (sequence letters with motifs highlighted, length, abilities). Clicking a chain glyph selects it; the selection is followed (by sequence match in its tile) and can be pinned.
 3. **Vesicles:** spontaneous formation, growth, division, containment. First protocells.
 4. **Energy capture:** light-harvesting motif (proto-photosynthesis), so protocells can use light directly.
 5. **Multicellularity:** adhesion, clusters, specialization.

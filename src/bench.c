@@ -79,10 +79,10 @@ int BenchRun(const BenchArgs *a) {
     double perTick = total * 1000.0 / a->ticks;
 
     const Env *e = &s->env;
-    printf("bench: field %dx%d (%d cells), ticks=%d (+%d warmup), threads=%d\n",
-           FIELD_W, FIELD_H, FIELD_CELLS, a->ticks, a->warmup, threads);
-    printf("  total      %8.3f ms/tick  (%.0f ticks/s, %.2f ns/cell)\n",
-           perTick, 1000.0 / perTick, perTick * 1e6 / FIELD_CELLS);
+    printf("bench: field %dx%d (%d tiles), ticks=%d (+%d warmup), threads=%d\n",
+           FIELD_W, FIELD_H, FIELD_TILES, a->ticks, a->warmup, threads);
+    printf("  total      %8.3f ms/tick  (%.0f ticks/s, %.2f ns/tile)\n",
+           perTick, 1000.0 / perTick, perTick * 1e6 / FIELD_TILES);
     for (int p = 0; p < PHASE_COUNT; p++) {
         double ms = s->phaseSec[p] * 1000.0 / (double)s->phaseTicks;
         printf("  %-9s  %8.3f ms/tick  %5.1f%%\n", SimPhaseName((SimPhase)p), ms, 100.0 * ms / perTick);

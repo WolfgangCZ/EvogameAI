@@ -61,7 +61,7 @@ static void BuildLight(Env *e, Rng *rng) {
 
 /* Vents: spaced along the floor with jitter; Gaussian source strength. */
 static void BuildVents(Env *e, Rng *rng) {
-    memset(e->vent, 0, sizeof(float) * FIELD_CELLS);
+    memset(e->vent, 0, sizeof(float) * FIELD_TILES);
     float spacing = (float)FIELD_W / ENV_VENT_COUNT;
     float r2 = ENV_VENT_RADIUS * ENV_VENT_RADIUS;
     for (int v = 0; v < ENV_VENT_COUNT; v++) {
@@ -82,10 +82,10 @@ static void BuildVents(Env *e, Rng *rng) {
     }
 }
 
-/* Currents from a stream function ψ on cell corners → exactly divergence-free
+/* Currents from a stream function ψ on tile corners → exactly divergence-free
    face flows. ψ = 0 on surface and floor, so no flow crosses the walls.
    Each vent drives a rising plume with return flow on both sides; a weak
-   background circulation adds large slow cells. */
+   background circulation adds large slow tiles. */
 static void BuildCurrents(Env *e, Rng *rng) {
     const int CW = FIELD_W, CH = FIELD_H + 1;      /* corner grid, x wraps */
     float *psi = malloc(sizeof(float) * (size_t)CW * CH);
@@ -111,7 +111,7 @@ static void BuildCurrents(Env *e, Rng *rng) {
         psi[(CH - 1) * CW + cx] = 0.0f;
     }
 
-    /* Face flows: east face of cell (x,y) lies between corners (x+1,y) and (x+1,y+1);
+    /* Face flows: east face of tile (x,y) lies between corners (x+1,y) and (x+1,y+1);
        south face between corners (x,y+1) and (x+1,y+1). */
     float maxV = 1e-6f;
     for (int y = 0; y < FIELD_H; y++) {
@@ -125,8 +125,8 @@ static void BuildCurrents(Env *e, Rng *rng) {
             if (fabsf(fs) > maxV) maxV = fabsf(fs);
         }
     }
-    float inv = 1.0f / maxV;   /* normalize: fastest face = 1 cell/s at strength 1 */
-    for (int c = 0; c < FIELD_CELLS; c++) { e->faceE[c] *= inv; e->faceS[c] *= inv; }
+    float inv = 1.0f / maxV;   /* normalize: fastest face = 1 tile/s at strength 1 */
+    for (int c = 0; c < FIELD_TILES; c++) { e->faceE[c] *= inv; e->faceS[c] *= inv; }
     free(psi);
 }
 
@@ -139,17 +139,17 @@ bool EnvCreate(Env *e, uint64_t seed) {
 
     bool ok = true;
     for (int f = 0; f < FIELD_COUNT; f++) {
-        e->field[f] = malloc(sizeof(int32_t) * FIELD_CELLS);
+        e->field[f] = malloc(sizeof(int32_t) * FIELD_TILES);
         ok = ok && e->field[f];
     }
     for (int d = 0; d < 4; d++) {
-        e->out[d] = malloc(sizeof(int32_t) * FIELD_CELLS);
+        e->out[d] = malloc(sizeof(int32_t) * FIELD_TILES);
         ok = ok && e->out[d];
     }
-    e->light    = malloc(sizeof(float) * FIELD_CELLS);
-    e->vent     = malloc(sizeof(float) * FIELD_CELLS);
-    e->faceE    = malloc(sizeof(float) * FIELD_CELLS);
-    e->faceS    = malloc(sizeof(float) * FIELD_CELLS);
+    e->light    = malloc(sizeof(float) * FIELD_TILES);
+    e->vent     = malloc(sizeof(float) * FIELD_TILES);
+    e->faceE    = malloc(sizeof(float) * FIELD_TILES);
+    e->faceS    = malloc(sizeof(float) * FIELD_TILES);
     e->rowStats = malloc(sizeof(int64_t) * FIELD_H * STATS_STRIDE);
     ok = ok && e->light && e->vent && e->faceE && e->faceS && e->rowStats;
     if (!ok) {
@@ -163,11 +163,11 @@ bool EnvCreate(Env *e, uint64_t seed) {
     BuildVents(e, &rng);
     BuildCurrents(e, &rng);
 
-    for (int c = 0; c < FIELD_CELLS; c++) {
+    for (int c = 0; c < FIELD_TILES; c++) {
         e->field[FIELD_N][c] = ENV_INITIAL_NUTRIENT;
         for (int f = 1; f < FIELD_COUNT; f++) e->field[f][c] = 0;
     }
-    e->initialMatter  = (int64_t)ENV_INITIAL_NUTRIENT * FIELD_CELLS;
+    e->initialMatter  = (int64_t)ENV_INITIAL_NUTRIENT * FIELD_TILES;
     e->total[FIELD_N] = e->initialMatter;
     return true;
 }
@@ -182,11 +182,11 @@ void EnvDestroy(Env *e) {
 
 /* ── Transport ───────────────────────────────────────────────── */
 /* Two passes per field:
-   1) each cell decides how much it sends to each neighbor (diffusion share +
+   1) each tile decides how much it sends to each neighbor (diffusion share +
       upwind current share), using integer amounts and stochastic rounding;
-   2) each cell subtracts what it sent and adds what its neighbors sent to it.
+   2) each tile subtracts what it sent and adds what its neighbors sent to it.
    Sender and receiver use the same stored number, so matter is conserved
-   exactly. Outflow is capped below the cell's content, so amounts stay >= 0. */
+   exactly. Outflow is capped below the tile's content, so amounts stay >= 0. */
 static void TransportField(Env *e, int f, uint32_t tick) {
     const float k = fminf(e->p.diffusion[f] * FIXED_DT, 0.1f);
     const float s = e->p.currentStrength * FIXED_DT;
