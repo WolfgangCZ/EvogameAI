@@ -148,6 +148,7 @@ void ChainParamsDefault(ChainParams *p) {
     p->pigment    = 10.0f;   /* 2 was too weak: ~0.5 M/s per chain vs 24 M per genome copy */
     p->tagLen     = 3.0f;
     p->tagMiss    = 0.05f;
+    p->linkLen    = 24.0f;   /* = seeded genome length: copying it keeps its old speed */
     p->jiggle     = 0.5f;
     p->sink       = 0.0f;
 }
@@ -455,6 +456,7 @@ typedef struct {
     int      rowBudget;
     float    heat;       /* temperature cycle: breakage × heat */
     float    copyMul;    /* copying × (2 - heat) */
+    float    copyLen;    /* templates count as at least this long (linkLen inside vesicles) */
     float    conc;       /* wet/dry cycle: elongation × conc */
 } ChemCtx;
 
@@ -574,7 +576,7 @@ static inline void ChainChem(ChainSys *cs, const ChemCtx *cx, uint32_t tick, int
     if (qr) {
         int t  = gs + RngInt(&r, 0, ge - gs - 1);
         int tl = b->len[t];
-        float pc = p->copyRate * cx->copyMul * dt * (qr == 2 ? 1.0f : 0.5f) / (float)tl;
+        float pc = p->copyRate * cx->copyMul * dt * (qr == 2 ? 1.0f : 0.5f) / fmaxf((float)tl, cx->copyLen);
         uint64_t ts = b->seq[t];
         if (t == k) pc *= p->selfCopy;
         else if (cx->tagLen > 0 &&
@@ -622,6 +624,7 @@ void ChainReact(ChainSys *cs, VesSys *vs, Env *e, uint32_t tick) {
     cx.rowBudget = (cs->capacity - cs->count) / FIELD_H;
     cx.heat = 1.0f;      /* per tile below */
     cx.copyMul = 1.0f;
+    cx.copyLen = 1.0f;   /* free chains: plain 1/length */
     cx.conc = e->cyc.conc;
     const float day = e->cyc.day;
     const int vesBudget = (vs->capacity - vs->count) / FIELD_H;
@@ -657,6 +660,9 @@ void ChainReact(ChainSys *cs, VesSys *vs, Env *e, uint32_t tick) {
             ChemCtx tcx = cx;
             tcx.heat = heat;
             tcx.copyMul = EnvCopyFactor(heat);
+            /* Inside vesicles fragments get no speed advantage over the whole genome */
+            ChemCtx vcx = tcx;
+            vcx.copyLen = p->linkLen;
 
             /* Vesicle formation: lipid self-assembles into a bubble where L is high */
             vs->formed[c] = 0;
@@ -771,7 +777,7 @@ void ChainReact(ChainSys *cs, VesSys *vs, Env *e, uint32_t tick) {
                     }
                 }
                 for (int k = gs; k < ge; k++) {
-                    ChainChem(cs, &tcx, tick, k, gs, ge, &vm, &vn, &lip, light, vp->shield, &ligV, &births, &out, rs);
+                    ChainChem(cs, &vcx, tick, k, gs, ge, &vm, &vn, &lip, light, vp->shield, &ligV, &births, &out, rs);
                     uint32_t h = Hash32((uint32_t)k, tick, 53u);
                     bool div = vs->divides[sv] != 0;
                     bool lk = (h >> 8) < leakThresh;

@@ -48,6 +48,7 @@ static const ParamDef s_params[] = {
     P("mutation",   "Mutation",   PG_CHAIN_COPY, chains.p.mutation,  1e-4f, 0.3f,  PARAM_LOG),
     P("tagLen",     "Tag len",    PG_CHAIN_COPY, chains.p.tagLen,    0.0f,  6.0f,  PARAM_INT),
     P("tagMiss",    "Tag miss",   PG_CHAIN_COPY, chains.p.tagMiss,   1e-3f, 1.0f,  PARAM_LOG),
+    P("linkLen",    "Link len",   PG_CHAIN_COPY, chains.p.linkLen,   0.0f,  40.0f, PARAM_INT),
 
     P("synth",      "Synthase",   PG_CHAIN_OTHER, chains.p.synthRate, 0.01f, 20.0f, PARAM_LOG),
     P("pigment",    "Pigment",    PG_CHAIN_OTHER, chains.p.pigment,   0.0f,  20.0f, 0),

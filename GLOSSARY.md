@@ -74,6 +74,9 @@ Every simulation tick advances time by the same `FIXED_DT` (1/60 s), whatever th
 ### Fixed-point numbers
 Storing fractional amounts as integers of a small unit (e.g. 1 unit = 1/1024 of a monomer). Integer adds and subtracts are exact, so the total matter in the world can be conserved to the last unit, whereas float rounding slowly creates or destroys matter over millions of ticks.
 
+### Genetic linkage
+Genes that sit on the same molecule are inherited together: copying the molecule copies all of them at once. Here a protocell genome (e.g. replicase + synthase + stabilizer + pigment in one 24-letter chain) is linked by construction. The danger is fragments: if a broken piece is copied faster than the whole, the cell fills with pieces and loses genes. `linkLen` removes that edge inside vesicles: any template shorter than `linkLen` letters is copied at the same speed as a full genome. In real cells, copying a chromosome is limited by how often a polymerase starts, not by its length, with a similar effect.
+
 ### Hydrolysis
 Water breaking a chemical bond. RNA chains in water slowly fall apart this way: each bond has a small chance per second to break, so long chains break sooner. In the sim this is the chain "Break" rate, plus extra breakage from UV light near the surface.
 

@@ -91,7 +91,7 @@ At most one of the "change" events (break or fray) happens to a chain per tick.
 | **Growth** | The chain adds one random letter, taken from the tile's M. Rate ∝ local M | `grow` 1.5e-4 |
 | **Breakage** | A random bond breaks, giving two chains. Chance ∝ number of bonds; stronger in light (UV damage). Pieces shorter than 2 letters dissolve into N | `break` 0.002, `uvBreak` 1.0 |
 | **Fraying** | One end letter falls off and becomes N. This is a constant loss, while growth depends on M, so chains survive only in monomer-rich zones | `fray` 0.008 |
-| **Copying** (replicase only) | See below | `copy` 5 |
+| **Copying** (replicase only) | See below | `copy` 5, `linkLen` 24 |
 | **Synthesis** (synthase only) | One M becomes L | `synth` 1 |
 | **Light capture** (pigment only) | One N becomes M, chance `pigment` × light × day per second | `pigment` 10 |
 | **Movement** | Free chains: carried by the current, plus a random Brownian jiggle. Longer chains jiggle less (step ∝ √(2/length)). Optional sinking. Enclosed chains ride with their vesicle at a fixed offset (no jiggle: position inside does not affect chemistry) | `jiggle` 0.5, `sink` 0 |
@@ -100,6 +100,7 @@ At most one of the "change" events (break or fray) happens to a chain per tick.
 1. A replicase picks a **random chain in its own tile** as the template. It may pick itself.
 2. Copy chance per second = `copy` ÷ template length.
    - Short templates copy faster.
+   - **Inside a vesicle** a template counts as at least `linkLen` (24) letters long: copy chance = `copy` ÷ max(length, `linkLen`). Fragments of a genome are then copied no faster than the whole genome, so a broken genome loses its head start (see *Genetic linkage* in the glossary). `linkLen` 0 = off.
    - A one-mismatch replicase copies at half rate.
    - Copying itself is reduced × `selfCopy` (0.1).
 3. **Template recognition:** the template must start with the same first `tagLen` (3) letters as the replicase. If not, the rate is × `tagMiss` (0.05). This way a replicase mostly copies its own kind, the way real polymerases bind a start sequence.

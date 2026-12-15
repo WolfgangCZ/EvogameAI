@@ -52,6 +52,9 @@ typedef struct {
                              sL/(sL+1), L = ligases in the group (exact 1, one mismatch 0.5) */
     float tagLen;         /* template recognition: first N letters must match the replicase's own (0 = off) */
     float tagMiss;        /* copy-rate factor for templates without the matching tag */
+    float linkLen;        /* inside vesicles a template counts as at least this many letters
+                             long (copy chance = copy / max(len, linkLen)), so fragments of a
+                             genome are not copied faster than the genome itself (0 = off) */
     float jiggle;         /* Brownian step of a 2-letter chain, tiles per sqrt(second);
                              scaled by sqrt(2/len): bigger molecules move less */
     float sink;           /* sinking speed, tiles per second */

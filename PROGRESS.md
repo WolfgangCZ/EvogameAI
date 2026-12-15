@@ -386,4 +386,18 @@ Complementary copying makes replication two-step and slower, strongly couples it
 - Vesicle fill drawn under glyphs, ring over; enclosed chains round with dark outline, free chains faded hexagons (membranes on)
 - Enclosed chains no longer jiggle (fixed offset in their vesicle; chemistry is per vesicle so nothing changes physically): ch.move 0.095 → 0.080 ms (86k chains, 62k enclosed, 20 threads). 1 vs 20 threads bit-identical
 - Fix 🧪: enclosed glyphs stuck out of small vesicles (24-letter glyph r 0.58 tiles ≈ fresh vesicle r 0.59). Render now caps the glyph at half the inner radius and pulls its offset in so it stays inside the ring (display only, sim unchanged)
+### 4b. Gene linkage (`linkLen`) 🧪
+- Inside vesicles copy chance = `copy` ÷ max(template length, `linkLen`) (default 24 = seeded genome); free chains unchanged. Fragments of a genome no longer copy faster than the genome. `linkLen` 0 = old rule
+- Experiment: 100 protocells `ACDBBACDCCABDBDADBBDCADC`, 600 s, 20 threads, values at t = 600 s
+
+| world | linkLen | vesicles | with rep (exact) | with syn | with pig | mean chain len |
+|---|---|---|---|---|---|---|
+| normal | 0 | 199.8k (cap) | 13.4k | 33.4k | 9.4k | 5.44 |
+| normal | 24 | 199.8k (cap) | 12.2k | 38.9k | 11.0k | 5.80 |
+| scarce | 0 | 90.6k | 3.9k | 14.7k | 5.5k | 5.74 |
+| scarce | 24 | 103.5k | 4.2k | 16.8k | 6.7k | 7.22 |
+
+- Modest gain (scarce +14 % vesicles, more syn/pig, longer chains); replicase still rare (~4 % of vesicles). Copies by replicases ~60–90/s vs ~300 divisions/s: genomes are diluted by division faster than they are copied, which linkage does not address
+- 1 vs 20 threads bit-identical, conservation OK; ch.react 0.129 ms (50 protocells, 3000 warmup), no measurable cost (one fmaxf)
+
 ## Step 5 — Multicellularity 🔲
