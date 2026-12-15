@@ -385,4 +385,5 @@ Complementary copying makes replication two-step and slower, strongly couples it
 ### Visual: enclosed chains distinct ✅ (confirmed by user; build.ps1 now skips old 32-bit MinGW.org GCC 6)
 - Vesicle fill drawn under glyphs, ring over; enclosed chains round with dark outline, free chains faded hexagons (membranes on)
 - Enclosed chains no longer jiggle (fixed offset in their vesicle; chemistry is per vesicle so nothing changes physically): ch.move 0.095 → 0.080 ms (86k chains, 62k enclosed, 20 threads). 1 vs 20 threads bit-identical
+- Fix 🧪: enclosed glyphs stuck out of small vesicles (24-letter glyph r 0.58 tiles ≈ fresh vesicle r 0.59). Render now caps the glyph at half the inner radius and pulls its offset in so it stays inside the ring (display only, sim unchanged)
 ## Step 5 — Multicellularity 🔲
