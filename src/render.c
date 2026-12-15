@@ -259,6 +259,7 @@ static void DrawChainGlyphs(const Simulation *s, Camera2D cam, int vpW, int vpH,
 
     const ChainSys *cs = &s->chains;
     const float ringW = 1.5f / cam.zoom;
+    const float memW  = fmaxf(1.2f / cam.zoom, 0.08f * TILE_PX);   /* = membrane ring width in DrawVesicles */
     int drawn = 0;
     for (int cx = cx0; cx <= cx1; cx++) {
         int wx = ((cx % FIELD_W) + FIELD_W) % FIELD_W;
@@ -272,8 +273,25 @@ static void DrawChainGlyphs(const Simulation *s, Camera2D cam, int vpW, int vpH,
                 Color col = GlyphColor(cs->a.abil[k], len, &exact);
                 Vector2 p = { cs->a.x[k] * TILE_PX + shift, cs->a.y[k] * TILE_PX };
                 float r = GlyphRadius(len);
-                if (dimFree && cs->a.ves[k] >= 0) {
-                    /* Enclosed: round "organelle" with a dark outline */
+                int v = cs->a.ves[k];
+                if (dimFree && v >= 0) {
+                    /* Enclosed: round "organelle" with a dark outline. Display
+                       only: long chains are drawn bigger than a young vesicle, so
+                       cap the glyph at half the inner radius and pull its offset
+                       in so glyph + outline stays inside the membrane ring. */
+                    const VesArrays *va = &s->ves.a;
+                    float inner = va->r[v] * TILE_PX - memW;
+                    if (inner > 0.0f) {
+                        r = fminf(r, 0.5f * inner);
+                        float ox = cs->a.x[k] - va->x[v], oy = cs->a.y[k] - va->y[v];
+                        if (ox >  FIELD_W * 0.5f) ox -= FIELD_W;
+                        if (ox < -FIELD_W * 0.5f) ox += FIELD_W;
+                        float room = inner - r - 1.5f * ringW;              /* max centre offset, px */
+                        float k0 = room > 0.0f ? room / (0.7f * va->r[v] * TILE_PX) : 0.0f;
+                        if (k0 > 1.0f) k0 = 1.0f;                           /* sim keeps offsets <= 0.7 r */
+                        p.x -= ox * TILE_PX * (1.0f - k0);
+                        p.y -= oy * TILE_PX * (1.0f - k0);
+                    }
                     DrawCircleV(p, r + 1.5f * ringW, (Color){ 0, 0, 0, 220 });
                     DrawCircleV(p, r, col);
                     if (exact) DrawRing(p, r + 0.5f * ringW, r + 2.0f * ringW, 0.0f, 360.0f, 16, WHITE);
