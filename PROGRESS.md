@@ -414,4 +414,18 @@ Complementary copying makes replication two-step and slower, strongly couples it
 - Finding: collision ~2.4× the protocells with each gene. Vesicles can no longer stack in one tile, so they spread out and each gets its own tile's L and M. The world fills up: 200k vesicles × π·0.6² ≈ 220k tiles of area > 131k tiles, ~11 overlaps per vesicle (jammed); space is now a limited resource. The rest of the tick costs more because there is more life (chains 2.2×)
 - 1 vs 20 threads bit-identical, conservation OK
 
+### Membrane exchange scales with size (user idea) 🧪
+- size = membrane ÷ `vesLipid`; multiplies L uptake and M/N exchange. Before, intake was the same at any size while upkeep (decay) grew with the membrane, so big vesicles were at a disadvantage
+- 100 protocells, same genome, 20 threads (one run each):
+
+| world, time | size scaling | vesicles | exact rep / syn / pig vesicles |
+|---|---|---|---|
+| normal, 310 s | off | 200k (cap) | 5.1k / 25.3k / 11.8k |
+| normal, 310 s | on | 200k (cap) | 5.4k / 25.4k / 12.4k |
+| scarce, 300 s | off | 200k (cap) | 3.4k / 19.8k / 6.5k |
+| scarce, 300 s | on | 191k | 3.7k / 24.7k / 7.0k |
+
+- Small effect: more gene-rich vesicles (synthase +25 % in scarce water), slightly fewer vesicles. Vesicles only range from 12 to 48 lipid (size 0.5–2), so there is little room for size to matter
+- No measurable cost (total 4.67 vs 4.68 ms/tick). 1 vs 20 threads bit-identical, conservation OK
+
 ## Step 5 — Multicellularity 🔲

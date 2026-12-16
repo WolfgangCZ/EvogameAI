@@ -633,6 +633,7 @@ void ChainReact(ChainSys *cs, VesSys *vs, Env *e, uint32_t tick) {
     const int32_t burstLipid = (int32_t)(vp->burst * vp->formLipid);
     const float decayM = e->p.reactions[RX_MONOMER_DECAY].rate;   /* × local heat */
     const float memDecay = vp->decay;                             /* × local heat */
+    const float invFormLipid = 1.0f / fmaxf(vp->formLipid, 1.0f);
     const float formP = vp->formRate * e->cyc.conc * dt;
     /* Short chains leak through the membrane; per vesicle the rate and the length
        limit scale with its pM (24-bit threshold on a hash) */
@@ -720,14 +721,18 @@ void ChainReact(ChainSys *cs, VesSys *vs, Env *e, uint32_t tick) {
                 Rng r;
                 RngSeed(&r, ((uint64_t)tick << 32) ^ (uint64_t)(uint32_t)sv ^ 0xFE51C1Eull);
 
+                /* Membrane size relative to a fresh vesicle: everything that
+                   crosses the membrane scales with its surface (∝ lipid), so
+                   intake grows with size like upkeep (decay ∝ lipid) does */
+                const float size = (float)lip * invFormLipid;
                 /* Monomer and nutrient cross the membrane toward equal amounts,
                    each at this vesicle's own permeability */
-                float d = vp->perm * pM * dt * (float)(m - vm);
+                float d = vp->perm * pM * size * dt * (float)(m - vm);
                 int32_t di = d >= 0.0f ? SRound(d, &r) : -SRound(-d, &r);
                 if (di > m) di = m;
                 if (di < -vm) di = -vm;
                 m -= di; vm += di;
-                d = vp->permN * pN * dt * (float)(n - vn);
+                d = vp->permN * pN * size * dt * (float)(n - vn);
                 di = d >= 0.0f ? SRound(d, &r) : -SRound(-d, &r);
                 if (di > n) di = n;
                 if (di < -vn) di = -vn;
@@ -735,7 +740,7 @@ void ChainReact(ChainSys *cs, VesSys *vs, Env *e, uint32_t tick) {
                 /* Membrane takes up free lipid of the tile (× pL) */
                 float nc = (float)vb->nChains[sv];   /* contents at the last commit */
                 float osm = vp->osmotic > 0.0f ? nc / (nc + vp->osmotic) : 1.0f;
-                int32_t up = SRound(vp->uptake * pL * osm * dt * (float)l, &r);
+                int32_t up = SRound(vp->uptake * pL * osm * size * dt * (float)l, &r);
                 if (up > l) up = l;
                 l -= up; lip += up;
                 /* Membrane decays to tile N, faster when leaky (stability trade-off);
