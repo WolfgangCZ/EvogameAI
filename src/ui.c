@@ -426,9 +426,9 @@ void UIDraw(Simulation *s, SimSettings *st, UiState *ui, const PerfStats *perf) 
     DrawText(TextFormat("Sim %.3f ms/tick  %.0f ticks/s  render %.2f ms",
                         perf->msPerTick, perf->ticksPerSec, perf->renderMs),
              px, py, 11, (Color){ 255, 220, 120, 255 }); py += lineH;
-    DrawText(TextFormat("tr %.2f rx %.2f vm %.2f mv %.2f so %.2f cr %.2f vc %.2f cm %.2f",
+    DrawText(TextFormat("tr %.2f rx %.2f vm %.2f vx %.2f mv %.2f so %.2f cr %.2f vc %.2f cm %.2f",
                         perf->phaseMs[PHASE_TRANSPORT], perf->phaseMs[PHASE_REACT],
-                        perf->phaseMs[PHASE_VES_MOVE], perf->phaseMs[PHASE_CH_MOVE], perf->phaseMs[PHASE_CH_SORT],
+                        perf->phaseMs[PHASE_VES_MOVE], perf->phaseMs[PHASE_VES_COLLIDE], perf->phaseMs[PHASE_CH_MOVE], perf->phaseMs[PHASE_CH_SORT],
                         perf->phaseMs[PHASE_CH_REACT], perf->phaseMs[PHASE_VES_COMMIT], perf->phaseMs[PHASE_CH_COMMIT]),
              px, py, 10, (Color){ 180, 170, 130, 255 }); py += 16;
 

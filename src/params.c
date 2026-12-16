@@ -74,6 +74,7 @@ static const ParamDef s_params[] = {
     P("vesBurst",   "Burst at",   PG_VESICLE, ves.p.burst,     0.05f, 0.95f,  0),
     P("vesShield",  "Break inside",PG_VESICLE, ves.p.shield,   0.0f,  1.0f,   0),
     P("vesJiggle",  "Ves jiggle", PG_VESICLE, ves.p.jiggle,    0.0f,  2.0f,   0),
+    P("vesPush",    "Collision",  PG_VESICLE, ves.p.push,      0.0f,  60.0f,  0),
 };
 #undef P
 #define PARAM_COUNT ((int)(sizeof(s_params) / sizeof(s_params[0])))

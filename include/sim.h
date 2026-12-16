@@ -12,6 +12,7 @@ typedef enum {
     PHASE_TRANSPORT = 0,   /* field diffusion + currents */
     PHASE_REACT,           /* environmental reactions + stats */
     PHASE_VES_MOVE,        /* vesicle movement + sort by tile */
+    PHASE_VES_COLLIDE,     /* vesicle soft collision */
     PHASE_CH_MOVE,         /* chain movement */
     PHASE_CH_SORT,         /* chain counting sort by tile */
     PHASE_CH_REACT,        /* chain chemistry */

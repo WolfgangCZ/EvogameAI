@@ -787,6 +787,13 @@ void ChainReact(ChainSys *cs, VesSys *vs, Env *e, uint32_t tick) {
                     cs->ctag[k] = (lk && cl > 0 && cl <= leakLen) ? VTAG_FREE
                                 : (div && (h & 2u)) ? (sv | VTAG_DAUGHTER) : sv;
                 }
+                if (!vs->divides[sv] && lip > divLipid) {
+                    /* Division blocked (vesicle capacity full): no growth past
+                       division size, the excess sheds back to the tile's L. Keeps
+                       radii bounded, which bounds the collision search. */
+                    l += lip - divLipid;
+                    lip = divLipid;
+                }
                 if (vs->divides[sv]) {
                     vs->dLipid[sv] = lip / 2;  lip -= vs->dLipid[sv];
                     vs->dM[sv]     = vm / 2;   vm  -= vs->dM[sv];

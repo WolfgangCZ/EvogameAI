@@ -400,4 +400,18 @@ Complementary copying makes replication two-step and slower, strongly couples it
 - Modest gain (scarce +14 % vesicles, more syn/pig, longer chains); replicase still rare (~4 % of vesicles). Copies by replicases ~60–90/s vs ~300 divisions/s: genomes are diluted by division faster than they are copied, which linkage does not address
 - 1 vs 20 threads bit-identical, conservation OK; ch.react 0.129 ms (50 protocells, 3000 warmup), no measurable cost (one fmaxf)
 
+### Vesicle collision 🧪
+- Soft collision between vesicles (`vesPush` 20/s: 1/3 of each overlap removed per tick, shared by area). New phase `ves.collide` after `VesSort`: gather pass reads old positions, apply pass writes a and b, so 1 vs 20 threads stay bit-identical. Enclosed chains follow through dx/dy. No chain collision (molecules; jiggle already models it)
+- Found while measuring: when the vesicle capacity is full, divisions are dropped and vesicles grew without limit (r up to 7.6 tiles); the biggest radius sets everyone's search range (candidates/vesicle 34 → 750, collide 19.6 ms). Fix: no growth past division size while division is blocked, excess lipid back to tile L (conserved)
+- Each tile row is scanned as one contiguous range of the sorted array instead of tile by tile: collide 2.24 → 1.62 ms
+- Benchmark: 100 protocells `ACDBBACDCCABDBDADBBDCADC`, 300 s warmup + 10 s, 20 threads:
+
+| | vesicles | chains | enclosed | exact rep / syn / pig vesicles | total ms/tick | ves.collide |
+|---|---|---|---|---|---|---|
+| `vesPush` 0 (no collision) | 155k | 238k | 117k | 2.1k / 10.9k / 4.7k | 5.21 | – |
+| `vesPush` 20 | 200k (cap) | 535k | 370k | 5.1k / 25.3k / 11.8k | 10.22 | 1.62 |
+
+- Finding: collision ~2.4× the protocells with each gene. Vesicles can no longer stack in one tile, so they spread out and each gets its own tile's L and M. The world fills up: 200k vesicles × π·0.6² ≈ 220k tiles of area > 131k tiles, ~11 overlaps per vesicle (jammed); space is now a limited resource. The rest of the tick costs more because there is more life (chains 2.2×)
+- 1 vs 20 threads bit-identical, conservation OK
+
 ## Step 5 — Multicellularity 🔲

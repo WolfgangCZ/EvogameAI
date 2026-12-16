@@ -41,6 +41,8 @@ typedef struct {
     float shield;      /* breakage multiplier for enclosed chains (protective interior,
                           e.g. citrate-chelated Mg2+, Adamala & Szostak 2013); 1 = none */
     float jiggle;      /* Brownian step of a formation-size vesicle, tiles per sqrt(s) */
+    float push;        /* collision: overlap removed per second (× dt per tick, capped at 0.5);
+                          0 = vesicles pass through each other */
 } VesParams;
 
 /* Structure-of-arrays vesicle storage */
@@ -76,6 +78,8 @@ typedef struct VesSys {
     int32_t   *sortStart;      /* [FIELD_TILES+1] vesicles of tile t in `b` during react */
     int32_t   *posOf;          /* [capacity] index in a → index in b (this tick) */
     int32_t   *tileOf;         /* [capacity] sort scratch */
+    float     *px, *py;        /* [capacity] collision push per b index (this tick) */
+    float      rMax;           /* largest radius (set in VesSort): bounds the collision search */
 
     /* react → commit (indexed by b position / by tile) */
     uint8_t   *alive;          /* 0 = burst this tick */
@@ -116,8 +120,15 @@ void VesSysDestroy(VesSys *vs);
 /* Currents + jiggle (bigger vesicles move less); stores dx, dy, r. Parallel. */
 void VesMove(VesSys *vs, const Env *e, uint32_t tick);
 
-/* Counting sort by current tile, a → b; fills posOf. */
+/* Counting sort by current tile, a → b; fills posOf and rMax. */
 void VesSort(VesSys *vs);
+
+/* Soft collision between vesicles: each overlapping pair is pushed apart by
+   k × overlap (k = push × dt), shared by mass (area), so big ones move less.
+   Gather pass (reads old positions, writes own push) then apply pass, so the
+   result does not depend on thread count. Updates x, y, dx, dy in a and b
+   (enclosed chains follow through dx, dy). Run after VesSort. Parallel. */
+void VesCollide(VesSys *vs);
 
 /* Write survivors, daughters and new vesicles back to `a`, grouped by tile;
    fills newIdx / daughterIdx / formedIdx for the chain commit. */

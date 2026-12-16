@@ -130,6 +130,9 @@ float *px, *py, *energy;  // px[i], py[i], energy[i] belong to creature i
 
 A loop that touches only positions reads `px`/`py` back-to-back with no wasted bytes. One 64-byte cache line holds 16 floats, so that's 16 creatures' `x` in one memory load. It also lets the compiler use **SIMD** (one instruction processing 4–8 floats at once). The new `Simulation` struct uses SoA for "hot" per-tick data. "Cold" data such as the genome, used only at birth or in the inspector, sits in a separate pool so it doesn't pollute the cache.
 
+### Soft-body collision (position relaxation)
+Instead of simulating forces and bounces, each tick every overlapping pair of vesicles is pushed apart by a fraction of its overlap (`vesPush` × dt, here 1/3). Overlaps shrink over a few ticks, which is stable and cheap. All pushes are computed from the old positions first ("gather") and applied afterwards, so the result is the same with 1 or 20 threads (a "Jacobi" update; applying them one by one would make the order matter).
+
 ### Spiegelman's monster
 In a 1960s experiment, Sol Spiegelman gave an RNA-copying enzyme a viral RNA and kept transferring it into fresh test tubes. Within a few dozen transfers the RNA shrank from about 4,500 letters to around 220: shorter copies finish faster, so the shortest sequence the enzyme still recognized took over. Our soup shows the same: the 3-letter chain made of just the recognition tag (e.g. `ACD`) gets copied fastest and fills replicator patches.
 

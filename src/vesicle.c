@@ -28,6 +28,7 @@ void VesParamsDefault(VesParams *p) {
     p->burst     = 0.5f;
     p->shield    = 0.1f;
     p->jiggle    = 0.15f;
+    p->push      = 20.0f;   /* 1/3 of an overlap removed per tick */
 }
 
 static bool AllocArrays(VesArrays *a, size_t n) {
@@ -62,6 +63,8 @@ bool VesSysCreate(VesSys *vs, int capacity) {
     vs->sortStart   = calloc(FIELD_TILES + 1, sizeof(int32_t));
     vs->posOf       = malloc(sizeof(int32_t) * n);
     vs->tileOf      = malloc(sizeof(int32_t) * n);
+    vs->px          = malloc(sizeof(float) * n);
+    vs->py          = malloc(sizeof(float) * n);
     vs->alive       = malloc(n);
     vs->divides     = malloc(n);
     vs->dLipid      = malloc(sizeof(int32_t) * n);
@@ -73,7 +76,7 @@ bool VesSysCreate(VesSys *vs, int capacity) {
     vs->formedIdx   = malloc(sizeof(int32_t) * FIELD_TILES);
     vs->rowStats    = calloc((size_t)FIELD_H * VRS_COUNT, sizeof(int64_t));
     vs->rowOut      = calloc(FIELD_H + 1, sizeof(int32_t));
-    ok = ok && vs->tileStart && vs->sortStart && vs->posOf && vs->tileOf && vs->alive &&
+    ok = ok && vs->tileStart && vs->sortStart && vs->posOf && vs->tileOf && vs->px && vs->py && vs->alive &&
          vs->divides && vs->dLipid && vs->dM && vs->dN && vs->formed && vs->newIdx && vs->daughterIdx &&
          vs->formedIdx && vs->rowStats && vs->rowOut;
     if (!ok) { VesSysDestroy(vs); return false; }
@@ -84,6 +87,7 @@ void VesSysDestroy(VesSys *vs) {
     if (!vs) return;
     FreeArrays(&vs->a); FreeArrays(&vs->b);
     free(vs->tileStart); free(vs->sortStart); free(vs->posOf); free(vs->tileOf);
+    free(vs->px); free(vs->py);
     free(vs->alive); free(vs->divides); free(vs->dLipid); free(vs->dM); free(vs->dN); free(vs->formed);
     free(vs->newIdx); free(vs->daughterIdx); free(vs->formedIdx); free(vs->rowStats); free(vs->rowOut);
     memset(vs, 0, sizeof(*vs));
@@ -146,17 +150,105 @@ void VesSort(VesSys *vs) {
     memset(start, 0, sizeof(int32_t) * (FIELD_TILES + 1));
     const VesArrays *a = &vs->a;
     int n = vs->count;
+    float rMax = 0.0f;
     for (int i = 0; i < n; i++) {
         int c = TileOfPos(a->x[i], a->y[i]);
         vs->tileOf[i] = c;
         start[c]++;
+        if (a->r[i] > rMax) rMax = a->r[i];
     }
+    vs->rMax = rMax;
     for (int c = 1; c < FIELD_TILES; c++) start[c] += start[c - 1];
     start[FIELD_TILES] = n;
     for (int i = n - 1; i >= 0; i--) {
         int p = --start[vs->tileOf[i]];
         CopyVes(&vs->b, p, a, i);
         vs->posOf[i] = p;
+    }
+}
+
+/* ── Collision ───────────────────────────────────────────────── */
+
+void VesCollide(VesSys *vs) {
+    const float k = fminf(vs->p.push * FIXED_DT, 0.5f);
+    const int n = vs->count;
+    if (k <= 0.0f || n < 2) return;
+    const float maxStep = 0.25f;            /* safety cap, tiles per tick */
+    const float rMax = vs->rMax;
+    const float yMax = (float)FIELD_H - 0.001f;
+    VesArrays *a = &vs->a, *b = &vs->b;
+    const int32_t *st = vs->sortStart;
+    int y;
+
+    /* Gather: b is sorted by tile, so neighbours are the vesicles in the tiles
+       within r + rMax. sqrtf only for pairs that actually overlap. */
+#pragma omp parallel for schedule(dynamic, 4)
+    for (y = 0; y < FIELD_H; y++) {
+        for (int s = st[y * FIELD_W]; s < st[(y + 1) * FIELD_W]; s++) {
+            const float xi = b->x[s], yi = b->y[s], ri = b->r[s], ri2 = ri * ri;
+            const float reach = ri + rMax;
+            int ty0 = (int)floorf(yi - reach), ty1 = (int)floorf(yi + reach);
+            int tx0 = (int)floorf(xi - reach), tx1 = (int)floorf(xi + reach);
+            if (ty0 < 0) ty0 = 0;
+            if (ty1 > FIELD_H - 1) ty1 = FIELD_H - 1;
+            float px = 0.0f, py = 0.0f;
+            /* Tiles of one row are contiguous in b, so each row is one index
+               range (two if it crosses the wrap seam): no per-tile loop overhead */
+            int segX0[2], segX1[2], nSeg = 0;
+            float segShift[2];
+            if (tx0 < 0) {
+                segX0[nSeg] = tx0 + FIELD_W; segX1[nSeg] = FIELD_W - 1; segShift[nSeg++] = -(float)FIELD_W;
+                tx0 = 0;
+            }
+            if (tx1 >= FIELD_W) {
+                segX0[nSeg] = 0; segX1[nSeg] = tx1 - FIELD_W; segShift[nSeg++] = (float)FIELD_W;
+                tx1 = FIELD_W - 1;
+            }
+            segX0[nSeg] = tx0; segX1[nSeg] = tx1; segShift[nSeg++] = 0.0f;
+            for (int ty = ty0; ty <= ty1; ty++) {
+                const int row = ty * FIELD_W;
+                for (int g = 0; g < nSeg; g++) {
+                    const float shift = segShift[g];   /* wrap copy offset */
+                    const int j1 = st[row + segX1[g] + 1];
+                    for (int j = st[row + segX0[g]]; j < j1; j++) {
+                        if (j == s) continue;
+                        float dx = xi - (b->x[j] + shift), dy = yi - b->y[j];
+                        float rj = b->r[j], rs = ri + rj, d2 = dx * dx + dy * dy;
+                        if (d2 >= rs * rs) continue;
+                        float w = rj * rj / (ri2 + rj * rj);   /* share of the push: lighter moves more */
+                        if (d2 < 1e-12f) {                       /* exactly on top: split along x by index */
+                            px += (s < j ? rs : -rs) * w;
+                        } else {
+                            float d = sqrtf(d2), f = (rs - d) * w / d;
+                            px += dx * f; py += dy * f;
+                        }
+                    }
+                }
+            }
+            px *= k; py *= k;
+            float m2 = px * px + py * py;
+            if (m2 > maxStep * maxStep) { float c = maxStep / sqrtf(m2); px *= c; py *= c; }
+            vs->px[s] = px; vs->py[s] = py;
+        }
+    }
+
+    /* Apply to a (and the sorted copy b, which react/commit read) */
+    int i;
+#pragma omp parallel for schedule(static)
+    for (i = 0; i < n; i++) {
+        int s = vs->posOf[i];
+        float px = vs->px[s], py = vs->py[s];
+        if (px == 0.0f && py == 0.0f) continue;
+        float nx = a->x[i] + px, ny = a->y[i] + py;
+        if (nx < 0.0f) nx += FIELD_W;
+        if (nx >= (float)FIELD_W) nx -= FIELD_W;
+        if (nx < 0.0f || nx >= (float)FIELD_W) nx = 0.0f;
+        if (ny < 0.0f) ny = 0.0f;
+        if (ny > yMax) ny = yMax;
+        a->dx[i] += px;
+        a->dy[i] += ny - a->y[i];
+        a->x[i] = nx; a->y[i] = ny;
+        b->x[s] = nx; b->y[s] = ny; b->dx[s] = a->dx[i]; b->dy[s] = a->dy[i];
     }
 }
 

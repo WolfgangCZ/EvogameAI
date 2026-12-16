@@ -48,6 +48,7 @@ void SimStep(Simulation *s) {
     EnvReact(e, tick);            PHASE_END(PHASE_REACT);
     VesMove(vs, e, tick);
     VesSort(vs);                  PHASE_END(PHASE_VES_MOVE);
+    VesCollide(vs);               PHASE_END(PHASE_VES_COLLIDE);
     ChainMove(cs, e, vs, tick);   PHASE_END(PHASE_CH_MOVE);
     ChainSort(cs, vs);            PHASE_END(PHASE_CH_SORT);
     ChainReact(cs, vs, e, tick);  PHASE_END(PHASE_CH_REACT);
@@ -109,7 +110,7 @@ void SimResetProfile(Simulation *s) {
 
 const char *SimPhaseName(SimPhase p) {
     static const char *names[PHASE_COUNT] = {
-        "transport", "react", "ves.move", "ch.move", "ch.sort", "ch.react", "ves.commit", "ch.commit"
+        "transport", "react", "ves.move", "ves.collide", "ch.move", "ch.sort", "ch.react", "ves.commit", "ch.commit"
     };
     return (p >= 0 && p < PHASE_COUNT) ? names[p] : "?";
 }
